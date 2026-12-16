@@ -3,44 +3,31 @@
 <a href="assets/kubemask.svg"><img align="left" src="assets/kubemask.png" width="108" height="108" alt="KubeMask, a cube wearing a diving mask and snorkel"></a>
 **KubeMask is your privacy layer between AI assistants and Kubernetes**
 
-[![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
+KubeMask shows why a Service selects no Pods. It recreates the mismatch with fictional names and labels. You can share the example with an AI assistant and keep your production YAML private.
 
-**Find out why a Kubernetes Service selects no Pods. Keep your production YAML private.**
+KubeMask works offline by default. You can try it without a cluster, kubeconfig or AI account.
+
+![](assets/chat.gif)
+
+[Install with Homebrew](#install-with-homebrew) · [Use your own manifests](#use-your-own-manifests) · [Browser chat](#copy-a-prompt-into-a-browser-chat) · [Live inspection](#optional-read-only-collection)
 
 ## Why KubeMask?
 
-Pasting a manifest into an AI chat or a public issue can expose internal service names, private registry URLs, team contacts and environment values. Redacting it by hand can hide the bug.
+In the [payments example](examples/input.yaml), the `payments-api` Service still selects `release=payments-v1`. The new Pod has `release=payments-v2`. If you replace both values with `REDACTED`, the selector appears to match.
 
-In this [payments rollout](examples/input.yaml), the `payments-api` Service still selects `release=payments-v1`. The new Pod has `release=payments-v2`. Replace both values with `REDACTED` and the selector appears to match.
-
-KubeMask gives each value its own alias and builds two small examples on your machine. It leaves out unrelated fields and verifies that the first example reproduces the mismatch. In the second, changing one Pod label makes the selector match.
-
-**Offline by default.** You can inspect both examples or get a local explanation without a cluster, kubeconfig or AI account. [Install with Homebrew](#install-with-homebrew) or [build from source](#build-from-source).
-
-**Kubernetes access is read-only.** Only [`inspect --live`](#optional-read-only-collection) contacts the Kubernetes API. KubeMask never applies generated YAML, edits labels, scales workloads or runs commands inside Pods.
-
-## Watch the offline chat demo
-
-[![KubeMask finds a selector mismatch, exports a compact prompt with a token estimate and restores the sample labels in a simulated reply.](assets/chat.gif)](assets/chat.gif)
-
-The [VHS recording](assets/chat.tape) uses the [fictional payments example](examples/input.yaml) and a scripted reply. It runs entirely offline. [Try the browser chat steps](#copy-a-prompt-into-a-browser-chat).
-
-## What happens when you ask an AI provider?
+KubeMask gives each distinct value its own alias. It checks two examples locally. The first reproduces the mismatch. In the second, one Pod label changes and the selector matches.
 
 <p align="center">
   <a href="assets/flow.png"><img src="assets/flow.png" width="800" alt="KubeMask turns your local Kubernetes YAML into fictional examples. If you send them to Claude, GPT or Gemini, the provider replies with aliases. The alias map stays on your device, where KubeMask restores the original names."></a>
 </p>
 
-*The diagram shortens the aliases for readability. KubeMask generates fresh aliases on each run.*
+The provider sees how the Service and Pod relate. Your YAML and alias map stay local. Each run uses fresh aliases, shown here in shortened form.
 
-With `--send`, you can review the exact fictional prompt before confirming. The provider can still see how the Service and Pod relate. The original YAML and alias map stay on your machine.
-
-KubeMask restores recognized names and label values in the reply locally. **Treat the decoded answer as sensitive.** Use `--masked` if you plan to share it. [Read the privacy limits](SECURITY.md#before-sharing).
+**Kubernetes access is read-only.** Only [`inspect --live`](#optional-read-only-collection) contacts the Kubernetes API. KubeMask never applies YAML, edits labels, scales workloads or runs commands inside Pods.
 
 ## Install with Homebrew
 
-Install from [wonderg/tap](https://github.com/wonderg/homebrew-tap) on macOS or Linux, on ARM64 or x86-64. The formula includes a sample, so you can try KubeMask without a checkout. To follow the diagram, save [the payments example](examples/input.yaml) and pass its path to `kubemask ask`.
+The [wonderg/tap](https://github.com/wonderg/homebrew-tap) formula supports macOS and Linux on ARM64 and x86-64. It includes the [payments example](examples/input.yaml), so you can try `kubemask ask` without cloning the repository.
 
 ```sh
 brew install wonderg/tap/kubemask
@@ -49,216 +36,69 @@ sample="$(brew --prefix kubemask)/share/kubemask/examples/input.yaml"
 kubemask ask "$sample"
 ```
 
-To update, run `brew upgrade wonderg/tap/kubemask`. [Release archives and checksums](https://github.com/wonderg/kubemask/releases/latest) are available for manual installation.
-
-## Verify your installation
-
-From v0.2.0, each [release](https://github.com/wonderg/kubemask/releases/latest) includes signed build provenance, checksums and a CycloneDX inventory of linked Go modules. CI verifies the pinned upstream commit signatures and module contents before publishing.
-
-```sh
-gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
-  --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
-  --source-ref refs/tags/v0.6.0 --deny-self-hosted-runners
-```
-
-Use the tag matching your downloaded release. See the [verification guide](SECURITY.md#verify-a-release) for checking archives and understanding the scope of each check.
-
-## Copy a prompt into a browser chat
-
-Use `chat` and `decode` offline. Neither command starts an AI client, opens a browser or contacts Kubernetes. KubeMask builds a fictional **Service and Pod selector mismatch** from your input. It cannot sanitize arbitrary configuration, logs or secrets for sharing.
-
-Print the prompt to stdout, or save it and a private session for a later reply. Each export generates fresh aliases.
-
-```sh
-sample="$(brew --prefix kubemask)/share/kubemask/examples/input.yaml"
-kubemask chat "$sample"
-kubemask chat "$sample" --compact --usage --out prompt.txt --session case.key
-```
-
-Review and copy **only the contents of `prompt.txt`** into your chat. Keep the original file and `case.key` private. Save the response as plain text in `answer.txt`, then run the following locally.
-
-```sh
-kubemask decode "$sample" --session case.key --reply answer.txt --usage
-```
-
-Omit `--reply` to paste the reply into the terminal and press Ctrl-D on a new line. Only complete aliases from this export are restored. A reply with no recognized aliases is rejected. **Decoded text can contain real names and values.** Keep it out of the chat and shared logs.
-
-Both output files must be new and are created with owner-only permissions. You can omit `--out` and still use `--session` with stdout. To decode, keep the exact original bytes and repeat any `--service`, `--pod`, `--include-missing` and `--max-changes` options. Delete the session when finished. [Read what the prompt reveals](SECURITY.md#before-sharing).
-
-## Compare prompt sizes and token usage
-
-```sh
-kubemask chat "$sample" --compact --usage
-kubemask ask "$sample" --provider codex --compact --usage --max-input-tokens 500
-```
-
-Both commands work offline. On the payments sample, compact mode reduces the prompt from 1,627 to 531 bytes (67%). Run `--usage` to measure your own case.
-
-- **`--compact`** replaces the two default YAML snapshots with one row per selector key. Each row gives the fictional key, required value and current Pod value (`null` if absent). KubeMask reconstructs the mismatch and matching control and checks both against the full examples before export. This preserves the selector evidence, including repeated values. A model may still interpret the two formats differently.
-- **`--usage`** prints exact prompt bytes and an estimated input token count to stderr. Compact mode compares both formats with the same aliases. On `decode`, it estimates the cleaned reply before restoring names. Estimates use a local heuristic for letters, digits, spaces and punctuation. Model tokenization, client instructions, history and request metadata can change actual usage.
-- **`--max-input-tokens`** rejects an over-budget estimate before export, credential lookup or client launch. Zero disables the limit. The check never truncates the comparison and cannot cap the provider bill.
-
-With `ask --send --usage`, KubeMask also prints the token counts returned by OpenAI, Anthropic, Gemini, Ollama, Codex or Claude Code when available. The CLI integrations request structured output for this option. Missing usage is shown as `unavailable`. Cache and reasoning counts can overlap other totals. Browser chats provide only local estimates. KubeMask keeps no spending history and does not calculate prices.
-
-## Use your Codex or Claude Code login
-
-KubeMask can invoke the CLI you already use. You don't need to give KubeMask an API key. Check your sign-in with `codex login status` or `claude auth status`. If needed, use `codex login` or `claude auth login` in your terminal.
-
-Using the Homebrew sample above, choose one of the following commands. You can substitute your own YAML path for `"$sample"`.
-
-```sh
-kubemask ask "$sample" --provider codex --send
-kubemask ask "$sample" --provider claude --send
-```
-
-Review the fictional prompt and type `yes` to continue. Omit `--send` to preview without starting either CLI. Leave `--model` out to use the client's default model. To keep the response fictional too, add `--masked`.
-
-The [Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) and [Claude Code](https://code.claude.com/docs/en/headless) handle their own sign-ins and may send data to their services. Account limits and charges can apply. KubeMask only previews the text it supplies to the client. A client can add its own instructions, policies and metadata. See [privacy and security](SECURITY.md) for details.
-
-## Build from source
-
-With [Go](https://go.dev/dl/) 1.27.5 or newer, run the following from a terminal.
-
-```sh
-git clone https://github.com/wonderg/kubemask.git
-cd kubemask
-go build -o kubemask ./cmd/kubemask
-./kubemask ask examples/input.yaml
-```
-
-The offline answer uses the names from the [fictional input](examples/input.yaml).
+The offline answer uses names from the [fictional input](examples/input.yaml).
 
 ```text
 Service payments-api in checkout-prod selects no supplied Pods. Pod payments-v2-7d9c6f84b5-k8m2p has release=payments-v2, but the selector requires release=payments-v1. The control changes only this Pod label.
 ```
 
-The other Pod still runs the old release in a different namespace. The Service can only select Pods in its own namespace.
+The other Pod runs the old release, but the Service cannot select Pods in a different namespace.
+
+To update, run `brew upgrade wonderg/tap/kubemask`. For a manual installation, download the [release archives and checksums](https://github.com/wonderg/kubemask/releases/latest).
+
+## Use your own manifests
+
+Pass a rendered YAML or JSON file, or use `-` for stdin. Use `ask --masked` to keep aliases in terminal output.
+
+A manifest can expose internal Service names, private registry URLs, team contacts and environment values in a chat or public issue. KubeMask leaves unrelated fields out of the examples. [Read the privacy limits](SECURITY.md#before-sharing).
+
+### A Service and Pod with different release labels
+
+Save this reduced version of the [payments example](examples/input.yaml) as `payments.yaml`. **Do not deploy this file or the generated examples.**
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-api
+  namespace: checkout-prod
+spec:
+  selector:
+    app: payments
+    release: payments-v1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: payments-v2-7d9c6f84b5-k8m2p
+  namespace: checkout-prod
+  labels:
+    app: payments
+    release: payments-v2
+```
+
+Run `ask` to see the mismatch. Use `reproduce` to preview both snapshots, or add `--out` to save them in a new directory.
 
 ```sh
-./kubemask reproduce examples/input.yaml --out review
+kubemask ask payments.yaml
+kubemask reproduce payments.yaml --out review
 diff -u review/mismatch.yaml review/control.yaml
 ```
 
-The entire change is one label value. Your aliases will be different each run. A normal `diff` exits with status 1 when files differ.
+Only one label value changes. Your aliases will differ. Expect `diff` to exit with status 1 when the files differ.
 
 ```diff
 -    key-a64f3c7b0091-2: value-a64f3c7b0091-3
 +    key-a64f3c7b0091-2: value-a64f3c7b0091-2
 ```
 
-Read the files as separate snapshots. Both use a placeholder image for static analysis. **Do not deploy the examples.** Changing the Pod label demonstrates a match. Whether to change your real Service or workload depends on which Pods it should serve.
+Each snapshot uses a placeholder image for static analysis. The second snapshot is the control. It shows which label change makes the selector match. Before you change a real Service or workload, confirm which Pods the Service should serve.
 
-## Inspect a Service before making an example
+### Choose a Service and Pod
 
-Inspection requires v0.3.0 or later. Try the [fictional List](examples/list.yaml) to see how a scaled-down Deployment and equally close candidates appear together.
+If your file contains several candidates, specify each resource as `namespace/name`. Otherwise, omit the name flags. Resource names can appear in shell history.
 
-```sh
-./kubemask inspect examples/input.yaml
-./kubemask inspect examples/list.yaml --output json
-kubectl --context lab -n checkout-prod get services,pods -o json \
-  | ./kubemask inspect - --service checkout-prod/payments-api
-```
-
-The example finds zero matches and one Pod with a different value. Include **all Pods in the namespace** for a comparison. Filtering by the Service selector removes the very Pods you want to compare. A file can only establish what matched among the objects it contains.
-
-The `v1alpha1` JSON report contains counts and states, without resource names, label text, endpoint addresses or owner IDs. The Go entry point is `kubemask.Inspect(reader, "namespace/service")`. Pass an empty string when the input contains one Service. A completed inspection succeeds even for `zero_matches`. Use `--fail-on-zero` in CI to print the report and then return an error for that state.
-
-| Section | How to read it |
-| --- | --- |
-| `selection` | `matched`, `zero_matches`, `selectorless` or `external_name`. A terminal or deleting Pod can match labels but does not count as active and ready. Missing readiness is unknown. |
-| `candidates` | For zero matches, distance counts absent keys and different values. Extra labels are free. Groups share the same differences and observed values. Controller counts use owner UIDs and follow supplied ReplicaSets to their controllers. The report counts Pods without a supplied controller separately and warns about tied similarity groups. Even a single group cannot establish workload intent. |
-| `reproduction` | Availability under the default one-value rule. Inspection never picks a winner from a tie. |
-| `templates` | Deployment, StatefulSet and DaemonSet template matches are separate from live Pods. Check desired scale before editing any labels. Unknown replicas and DaemonSets never imply scale-to-zero. |
-| `endpointSlices` | Slice counts and endpoint condition observations across address families. Distinct selected Pod UIDs are counted once. Empty slices, unready entries and absent readiness are separate states. |
-| `namedPorts` | Each zero-based Service port index with a named target reports the protocol and resolution across selected Pods, including restartable init containers. Slice port counts use the Service port name, protocol and any resolved port number. Numeric targets are skipped. |
-
-Missing optional evidence in a file is `not_supplied`. Live reads distinguish `not_requested`, `unavailable` and a successful query with `no_slices`. Read the status before interpreting zero counts. These checks do not test network traffic.
-
-### Optional read-only collection
-
-```sh
-./kubemask inspect --live --context lab --service checkout-prod/payments-api \
-  --workloads --endpoints --events --output json
-```
-
-Live inspection is read-only. KubeMask uses only `kubectl get` for Kubernetes API reads. The optional [EKS checks](#optional-amazon-eks-health) also read the local context and can look up individual cluster-scoped Nodes when explicitly requested. Both `--context` and `--service namespace/name` are required. Kubernetes uses HTTP `GET` for both [reading a single object and listing a collection](https://kubernetes.io/docs/reference/access-authn-authz/authorization/#request-verb-resource). The [collector](internal/kube/collect.go) uses the following namespace permissions.
-
-| When | Resources | Kubernetes RBAC verb |
-| --- | --- | --- |
-| Every live inspection | The named Service | `get` |
-| Every live inspection | All Pods in that namespace, including near misses | `list` |
-| With `--workloads` | Deployments, StatefulSets, DaemonSets and ReplicaSets in `apps` | `list` |
-| With `--endpoints` | EndpointSlices in `discovery.k8s.io`, filtered by the Service name label | `list` |
-| With `--events` (v0.4.0+) | Warning Events in the namespace, filtered by `type=Warning` | `list` |
-
-KubeMask never requests Secrets, executes commands in Pods or writes to the Kubernetes API. Kubectl may also read API discovery information. Use trusted kubeconfigs and authentication plugins. Read-only access can still expose sensitive Pod fields to the local process. Live inspection prints an aggregate report and cannot send a request to an AI provider.
-
-A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Add `--repeat-after 5s` to repeat the same read-only requests once after a delay of one second to one minute. The report shows the latest counts, both UTC collection times and whether the aggregate evidence changed. A swap between two Pods can leave the counts unchanged. The exit policy uses the latest result.
-
-KubeMask limits each kubectl response to 32 MiB and each collection to two minutes. The projected objects must still fit the input limits below. See [collector privacy](SECURITY.md#live-inspection).
-
-### Inspect Warning Events
-
-Use `kubemask inspect --live --context lab --service checkout-prod/payments-api --events` to investigate why selected Pods may be unavailable. Without `--events` KubeMask makes no Event request and omits the section. Each enabled collection adds one paginated `kubectl get events --field-selector=type=Warning` list. The local process can see warnings for the entire namespace. KubeMask counts only records whose namespace, kind, name and UID match the Service or a currently selected Pod. With `--workloads`, it also includes Deployments, StatefulSets, DaemonSets and ReplicaSets whose Pod template matches the selector. A selectorless or ExternalName Service includes only its own warnings.
-
-For example, a fictional JSON report might contain this section.
-
-```json
-{"events":{"status":"observed","warnings":3,"reasons":{"FailedScheduling":1,"Unhealthy":2}}}
-```
-
-Each retained Event counts once, even when Kubernetes groups repeated occurrences. Known reasons include `FailedMount`, `FailedCreate`, `FailedAttachVolume` and `BackOff`. Other reasons become `Other`. KubeMask never prints Event messages, notes or object references. A generic `Failed` or `BackOff` alone cannot distinguish image pulls from other failures.
-
-- `observed` means at least one related Warning record was found.
-- `no_warnings` means the list succeeded and no related warnings were found. Events can expire, and deleted Pods are outside the current selection.
-- `unavailable` means the Event read failed or returned an incomplete or invalid list. Check namespace Event list permissions. Other evidence remains usable.
-
-Check the template status separately when using `--workloads`. If that read fails, only Service and Pod warnings are eligible. `--repeat-after` compares the latest aggregate counts and reasons. Changes to a message or the occurrence count of a single Event do not change that summary.
-
-### Diagnose backend health
-
-In v0.5.0+, `--diagnose` summarizes regular and init containers for active Pods that match the Service. It uses the same Pod data as inspection. Run it on a supplied file offline, or add it to a live inspection. Use `--workloads` for Deployment progress, `--endpoints` for endpoint readiness and `--events` for related warnings.
-
-```sh
-kubemask inspect examples/list.yaml --diagnose
-kubemask inspect --live --context lab --service checkout-prod/payments-api \
-  --diagnose --workloads --endpoints --events -o json
-```
-
-Look at `diagnosis.regular` and `diagnosis.init` for observed container counts, readiness, restarts, waiting and termination reasons. A Pod with two waiting containers contributes two container observations and one `affectedPods` count. This count includes waiting containers during startup and current failed terminations. Successful init completion, prior terminations and restart history alone do not mark a Pod as affected. A previous `OOMKilled` is historical evidence. Check current status before inferring memory pressure. Missing status and unknown readiness are reported separately.
-
-`findings` lists direct symptoms first, followed by contextual evidence and a read-only next check for each finding. A deployment counts as stalled only when the controller has observed the current generation and reports `Progressing=False` with `ProgressDeadlineExceeded`. A generic Event reason cannot establish an image pull failure. Reports include a local privacy summary. Omit the new flags to retain the original output. Existing exit policies are unchanged.
-
-### Optional Amazon EKS health
-
-Use a trusted AWS CLI with existing credentials. `--eks` enables diagnosis and requires an explicit profile, Region and cluster. Only this option enables EKS diagnostics. A kubeconfig authentication plugin may still use AWS to authenticate ordinary Kubernetes reads.
-
-```sh
-kubemask inspect --live --context lab --service checkout-prod/payments-api \
-  --eks --aws-profile example --aws-region us-east-1 --eks-cluster lab
-```
-
-| Evidence | Additional read access | If unavailable |
-| --- | --- | --- |
-| Cluster | `eks:DescribeCluster` | Keep Kubernetes results. Skip other EKS reads. |
-| Managed VPC CNI, CoreDNS, kube-proxy and EBS CSI | `eks:ListAddons`, `eks:DescribeAddon` | Report the read status. `not_managed` only means the add-on was absent from a complete managed list. |
-| Optional `--eks-nodegroups` | Kubernetes `get` on individual Nodes, then `eks:DescribeNodegroup` for linked managed groups | Report missing mapping or access. Never infer a group for an unassigned Pod. |
-
-The CLI uses `kubectl config view --minify` locally to compare the selected context's HTTPS server with the EKS endpoint. A mismatch, including an alternate proxy URL, suppresses AWS findings. The CLI leaves kubeconfig unchanged. No account or Region scans run.
-
-Each sample allows up to two add-on pages, four add-on descriptions, six distinct assigned Nodes and four groups linked by the `eks.amazonaws.com/nodegroup` label. EKS enrichment has a separate 60-second budget, a 12-second limit per command and a 2 MiB response limit per command. Repeating an inspection repeats those reads. Check `limited`, `unmapped`, `denied`, `expired`, `invalid_token`, `authentication_failed`, `timeout` or `unavailable` before interpreting counts. For an invalid token, check the selected profile and its validity in that Region.
-
-Read the infrastructure section separately. A degraded VPC CNI add-on alongside a Pod sandbox warning is a reason to investigate networking. It does not prove subnet exhaustion. Only fixed health categories and issue counts appear. Unknown issue codes become `Other`. No cluster-side installation or resource creation is needed.
-
-### Additional examples with explicit change limits
-
-`ask` and `reproduce` still default to one differing value. Add `--include-missing` to allow a key that is absent. The first snapshot omits it and the control adds it. Use `--max-changes 2 --pod namespace/name` to allow up to two changes on that Pod. The upper bound is eight. Combine both flags for mixed changes. The Go equivalent is `ReproduceWith(reader, options, Changes{IncludeMissing: true, MaxChanges: 2})` in the kubemask package.
-
-Every control must match and every original difference must survive serialization. Any matching Pod in the Service namespace still blocks reproduction. The control demonstrates a comparison only. Confirm workload intent before making a real change.
-
-## Use your own manifests
-
-Pass a rendered YAML or JSON file or `-` for stdin. Without `--out`, `reproduce` previews both snapshots. The output directory must be new.
+The `./kubemask` examples use a [local build](#build-from-source). If you installed with Homebrew, use `kubemask` and your own file path.
 
 ```sh
 ./kubemask reproduce examples/input.yaml \
@@ -266,26 +106,89 @@ Pass a rendered YAML or JSON file or `-` for stdin. Without `--out`, `reproduce`
   --pod checkout-prod/payments-v2-7d9c6f84b5-k8m2p
 ```
 
-Omit the name flags when the selection is unambiguous. Names in command arguments can appear in shell history. Use `ask --masked` to keep aliases in terminal output.
+### Missing labels and multiple changes
 
-### Default reproduction case
+By default, `ask` and `reproduce` allow one differing value.
 
-- A core `v1` Service with a nonempty selector matches zero supplied Pods in its namespace. One candidate Pod has all required keys and exactly one differing value.
-- All Services and Pods need explicit namespaces and names. KubeMask compares the supplied Pods only, even when other kinds such as Deployments are present. Use `inspect` for additional evidence.
-- Use rendered documents separated by `---`. A v1 List or a typed list of a supported resource also works. Nested lists, continuation tokens and conflicting item types are rejected. Anchors, aliases, duplicate keys and explicit YAML tags are rejected. Quote numeric and boolean-like label values.
-- Limits are 4 MiB per input, 1,024 documents, 1,024 objects after expanding lists and 128 entries per inspected label or selector map. KubeMask stops on ambiguous input or a failed verification.
+- To allow a missing key, add `--include-missing`. The first snapshot omits the key. The control adds it.
+- To allow up to two changes on a specific Pod, use `--max-changes 2 --pod namespace/name`. The maximum is eight.
+- For a mix of missing keys and differing values, combine both options.
 
-The CLI builds new objects, then reopens both serialized snapshots and checks the [selector semantics](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors). Original comments, extra resources, images, annotations, ports and environment variables are excluded from the generated YAML. The [privacy guide](SECURITY.md) explains what remains visible.
+KubeMask checks that the saved examples preserve every difference and that the control matches. If any supplied Pod in the Service namespace already matches, KubeMask stops.
+
+## Copy a prompt into a browser chat
+
+`chat` and `decode` work offline. Neither command starts an AI client, opens a browser or contacts Kubernetes. KubeMask creates a fictional Service and Pod selector mismatch. It cannot sanitize arbitrary configuration, logs or secrets.
+
+The first `chat` command prints a prompt to stdout. The second creates a compact prompt and a private session with new aliases. Both files need new names. Only the file owner can read them.
+
+```sh
+sample="$(brew --prefix kubemask)/share/kubemask/examples/input.yaml"
+kubemask chat "$sample"
+kubemask chat "$sample" --compact --usage --out prompt.txt --session case.key
+```
+
+1. Review `prompt.txt`. **Copy only its contents into the chat.** Keep the original file and `case.key` private.
+2. Save the reply as plain text in `answer.txt`.
+3. Run `decode` locally. **Keep the decoded text out of chats and shared logs.** It can contain real names and values.
+
+```sh
+kubemask decode "$sample" --session case.key --reply answer.txt --usage
+```
+
+To paste the reply directly, omit `--reply`. Press Ctrl-D on a new line when you finish. KubeMask restores only complete aliases from this export. It rejects replies with no recognized aliases.
+
+To print the prompt to stdout and keep a session, use `--session` without `--out`.
+
+Keep the original input byte for byte. When you decode, repeat any `--service`, `--pod`, `--include-missing` and `--max-changes` options you used. Delete the session when you finish. [Read what the prompt reveals](SECURITY.md#before-sharing).
+
+## Compare prompt sizes and token usage
+
+On the payments sample, `--compact` reduces the prompt from 1,627 to 531 bytes (67%). Use `--usage` to measure your own prompt. Both commands work offline.
+
+```sh
+kubemask chat "$sample" --compact --usage
+kubemask ask "$sample" --provider codex --compact --usage --max-input-tokens 500
+```
+
+| Option | What it does |
+| --- | --- |
+| `--compact` | Replaces the two YAML snapshots with one row per selector key. Each row shows the fictional key, the required value and the Pod value. A missing value appears as `null`. |
+| `--usage` | Prints the exact prompt size in bytes and an estimated input token count to stderr. In compact mode, it compares both formats with the same aliases. On `decode`, it estimates tokens in the cleaned reply before restoring names. |
+| `--max-input-tokens` | Rejects a prompt if the estimate exceeds the limit. KubeMask checks before it exports the prompt, looks up credentials or starts a client. It never truncates the comparison. Zero disables the limit. |
+
+Before export, KubeMask reconstructs the mismatch and the matching control from the compact rows. It checks both against the full examples and verifies that repeated values still match. A model may still interpret the formats differently.
+
+Local estimates depend on letters, digits, spaces and punctuation. Actual usage varies with the model's tokenizer, client instructions, chat history and request metadata. **The token limit cannot cap your bill.** For browser chats, KubeMask can only estimate token counts.
+
+With `ask --send --usage`, KubeMask also prints token counts from OpenAI, Anthropic, Gemini, Ollama, Codex or Claude Code when available. It requests structured output from the CLI clients. If the provider omits usage, KubeMask prints `unavailable`. Cache and reasoning counts can overlap other totals. KubeMask keeps no spending history and does not calculate prices.
+
+## Use your Codex or Claude Code login
+
+KubeMask uses your existing CLI login without an API key. Check it with `codex login status` or `claude auth status`. If necessary, run `codex login` or `claude auth login`.
+
+Choose one command. Use the Homebrew sample or replace `"$sample"` with your YAML path. To preview the prompt without starting the client, omit `--send`.
+
+```sh
+kubemask ask "$sample" --provider codex --send
+kubemask ask "$sample" --provider claude --send
+```
+
+With `--send`, review the exact fictional prompt and type `yes` to confirm. Omit `--model` to use the client's default model.
+
+KubeMask restores names and label values locally when it recognizes aliases in the reply. **The decoded answer can contain sensitive data.** If you plan to share it, use `--masked` to keep the aliases.
+
+[Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) and [Claude Code](https://code.claude.com/docs/en/headless) handle sign-in and may send data to their services. Account limits and charges can apply. KubeMask previews only the text it supplies. The client can add instructions, policies and metadata. See [privacy and security](SECURITY.md).
 
 ## Direct API and Ollama providers
 
-First preview the destination and request body. This step makes no network request and reads no API key.
+Preview the destination and request body first. KubeMask makes no network request and reads no API key during the preview.
 
 ```sh
 ./kubemask ask examples/input.yaml --provider ollama --model gemma3:1b
 ```
 
-If Ollama is running with that model installed, add `--send`. Review the exact new request and type `yes` to send it.
+If Ollama runs locally with that model installed, add `--send`. Review the new request and type `yes` to send it.
 
 ```sh
 ./kubemask ask examples/input.yaml --provider ollama --model gemma3:1b --send
@@ -301,11 +204,186 @@ If Ollama is running with that model installed, add `--send`. Review the exact n
 | `anthropic` | [Messages](https://platform.claude.com/docs/en/api/messages/create) | `ANTHROPIC_API_KEY` |
 | `gemini` | [Generate content](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) | `GEMINI_API_KEY` |
 
-For the direct OpenAI, Anthropic and Gemini APIs, set the relevant credential in your environment and supply a model ID available to your account. Normal API charges and provider data policies may apply. The model ID is sent as supplied. The `openai` and `anthropic` API options are separate from the `codex` and `claude` CLI options. Check where your Ollama server processes the selected model.
+For a direct OpenAI, Anthropic or Gemini request, set the corresponding environment variable. Supply a model ID available to your account. KubeMask sends the model ID as supplied. Normal API charges and provider data policies may apply.
 
-**What leaves your machine?** The request includes a fixed question and a fictional comparison, either as two YAML snapshots with a diagnosis or as compact rows. KubeMask keeps the mapping in memory for one invocation. It replaces recognized aliases in the response locally, once. The program displays the verified result and the model's unverified commentary separately. Models may change a name, omit it or make an incorrect inference.
+The `openai` and `anthropic` APIs use separate credentials from the `codex` and `claude` CLI clients. If you use Ollama, check where your server processes the selected model.
 
-For unattended use, `--send --yes` skips confirmation. This is required when sending with stdin as the manifest source. Protect decoded output from shared logs. Provider requests have no arbitrary prompt field or persisted session. Live inspection cannot send a provider request.
+The request contains a fixed question and a fictional comparison. By default, it includes two YAML snapshots and a diagnosis. Compact mode sends rows instead. KubeMask keeps the alias map in memory for one invocation and replaces recognized aliases locally in a single pass.
+
+KubeMask separates the verified result from the model's unverified comments. A model may change a name, omit it or draw the wrong conclusion. Use `--masked` to keep aliases in the answer.
+
+For unattended requests, `--send --yes` skips confirmation. If you use stdin for the manifest, you must supply both flags to send a request. Keep decoded output out of shared logs. KubeMask accepts no custom prompt and saves no provider session. Live inspection cannot send a provider request.
+
+## Inspect a Service
+
+Inspection requires v0.3.0 or later. The payments example has zero matches and one Pod with a different label value. The [fictional List](examples/list.yaml) shows a scaled-down Deployment and two equally close candidates.
+
+Include **all Pods in the namespace**. If you filter by the Service selector, you exclude the Pods you need to compare. KubeMask can check only the objects you supply.
+
+```sh
+./kubemask inspect examples/input.yaml
+./kubemask inspect examples/list.yaml --output json
+kubectl --context lab -n checkout-prod get services,pods -o json \
+  | ./kubemask inspect - --service checkout-prod/payments-api
+```
+
+The `v1alpha1` JSON report shows counts and states. It omits resource names, label text, endpoint addresses and owner IDs.
+
+A completed inspection succeeds even for `zero_matches`. In CI, use `--fail-on-zero` to print the report and then return an error for that state.
+
+| Section | How to read it |
+| --- | --- |
+| `selection` | Possible states are `matched`, `zero_matches`, `selectorless` and `external_name`. A terminal Pod or a Pod pending deletion can match labels without counting as active and ready. Missing readiness means unknown. |
+| `candidates` | When no Pod matches, distance counts missing keys and differing values. Extra labels do not affect distance. KubeMask groups Pods with the same differences and observed values. It flags ties. Even one group cannot establish which workload the Service should select. |
+| `reproduction` | Shows whether KubeMask can reproduce the mismatch under the default rule of one differing value. Inspection never chooses between tied candidates. |
+| `templates` | KubeMask reports Deployment, StatefulSet and DaemonSet template matches separately from live Pods. Check the desired replica count before changing labels. Unknown replica counts and DaemonSets never imply a scale of zero. |
+| `endpointSlices` | Shows slice counts and endpoint conditions across address families. KubeMask counts each selected Pod UID once. It distinguishes empty slices, unready entries and missing readiness. |
+| `namedPorts` | For each named target, find the Service port by its zero-based index. Check the protocol and how selected Pods resolve the name, including restartable init containers. Slice port counts use the Service port name, protocol and any resolved port number. KubeMask skips numeric targets. |
+
+To count controllers, KubeMask uses owner UIDs and follows the ReplicaSets you supply to their controllers. It counts Pods without a supplied controller separately.
+
+Check the status before you interpret a zero count. In a file, missing optional data appears as `not_supplied`. Live reads distinguish `not_requested`, `unavailable` and a successful query with `no_slices`. These checks do not test network traffic.
+
+### Optional read-only collection
+
+Live inspection requires both `--context` and `--service namespace/name`. Use a trusted kubeconfig and authentication plugins. The local kubectl process can see sensitive Pod fields.
+
+```sh
+./kubemask inspect --live --context lab --service checkout-prod/payments-api \
+  --workloads --endpoints --events --output json
+```
+
+KubeMask uses only `kubectl get` for Kubernetes API requests. Kubernetes uses HTTP `GET` to [read a single object or list a collection](https://kubernetes.io/docs/reference/access-authn-authz/authorization/#request-verb-resource). Kubectl may also read API discovery information.
+
+The [collector](internal/kube/collect.go) needs these permissions in the Service namespace.
+
+| When | Resources | Kubernetes RBAC verb |
+| --- | --- | --- |
+| Every live inspection | The named Service | `get` |
+| Every live inspection | All Pods in that namespace, including near misses | `list` |
+| With `--workloads` | Deployments, StatefulSets, DaemonSets and ReplicaSets in `apps` | `list` |
+| With `--endpoints` | EndpointSlices in `discovery.k8s.io`, filtered by the Service name label | `list` |
+| With `--events` (v0.4.0+) | Warning Events in the namespace, filtered by `type=Warning` | `list` |
+
+KubeMask never requests Secrets, runs commands in Pods or writes to the Kubernetes API. Live inspection prints an aggregate report and cannot send a request to an AI provider. The optional [EKS checks](#optional-amazon-eks-health) also read the local context. Only `--eks-nodegroups` reads individual cluster-scoped Nodes.
+
+If a required read fails, inspection stops. If an optional read fails, KubeMask discards that group of results and reports it as unavailable.
+
+Separate reads can span a rollout. Add `--repeat-after 5s` to repeat the same reads once. Choose a delay from one second to one minute.
+
+The report shows both UTC collection times, the latest counts and any change in the aggregate results. Two Pods can swap places without a change in counts. The latest result determines the exit status.
+
+Each kubectl response can contain up to 32 MiB. Each collection can take up to two minutes. The fields that KubeMask keeps must fit the [input limits](#default-reproduction-case). See [collector privacy](SECURITY.md#live-inspection).
+
+### Inspect Warning Events
+
+To investigate unavailable Pods, run `kubemask inspect --live --context lab --service checkout-prod/payments-api --events`. Without `--events`, KubeMask skips the Event request and omits the section.
+
+Each collection adds one paginated list with `kubectl get events --field-selector=type=Warning`. The local process can see warnings for the entire namespace. KubeMask checks the namespace, kind, name and UID of each Event reference.
+
+- With `--events`, KubeMask counts warnings for the Service and the Pods it currently selects.
+- With `--workloads`, it also counts warnings for Deployments, StatefulSets, DaemonSets and ReplicaSets whose Pod templates match the selector. If the `--workloads` read fails, only Service and Pod warnings count. Check the template status separately.
+- For a selectorless or ExternalName Service, KubeMask counts only the Service's own warnings.
+
+```json
+{"events":{"status":"observed","warnings":3,"reasons":{"FailedScheduling":1,"Unhealthy":2}}}
+```
+
+This example shows three related Warning records. Each Event counts once, even if Kubernetes groups repeated occurrences. KubeMask recognizes reasons such as `FailedMount`, `FailedCreate`, `FailedAttachVolume` and `BackOff`. It groups unrecognized reasons under `Other` and omits Event messages, notes and object references. A generic `Failed` or `BackOff` alone cannot identify an image pull failure.
+
+| Status | Meaning |
+| --- | --- |
+| `observed` | KubeMask found at least one related Warning record. |
+| `no_warnings` | The list succeeded and contained no related warnings. Events can expire. The current selection excludes deleted Pods. |
+| `unavailable` | The read failed or returned an incomplete or invalid list. Check permission to list Events in the namespace. Other results remain usable. |
+
+`--repeat-after` compares aggregate counts and reasons. Changes to a single Event's message or occurrence count do not affect that summary.
+
+### Diagnose backend health
+
+In v0.5.0+, `--diagnose` checks regular and init containers in active Pods that match the Service. It uses the same Pod data as inspection. Run it on a file or add it to a live inspection.
+
+```sh
+kubemask inspect examples/list.yaml --diagnose
+kubemask inspect --live --context lab --service checkout-prod/payments-api \
+  --diagnose --workloads --endpoints --events -o json
+```
+
+For Deployment progress, add `--workloads`. Use `--endpoints` for endpoint readiness and `--events` for related warnings.
+
+Check `diagnosis.regular` and `diagnosis.init` for container counts, readiness, restarts and reasons for waiting or termination. KubeMask reports missing status separately from unknown readiness.
+
+A Pod with two waiting containers adds two container observations but only one to `affectedPods`. That count includes Pods with waiting containers during startup or current failed terminations. Successful init completion, past terminations and restart history alone do not count. A previous `OOMKilled` describes a past failure. Check the current status before you infer memory pressure.
+
+`findings` lists direct symptoms first, then supporting observations. Each finding suggests a read-only check. KubeMask flags a stalled Deployment only when the controller observes the current generation and reports `Progressing=False` with `ProgressDeadlineExceeded`.
+
+The report includes a local privacy summary. Omit the diagnostic flags to keep the original output. These flags do not change exit policies.
+
+### Optional Amazon EKS health
+
+Use a trusted AWS CLI with existing credentials. Only `--eks` enables EKS diagnostics. It also enables Pod diagnosis and requires an explicit profile, Region and cluster. A kubeconfig plugin may still use AWS to authenticate ordinary Kubernetes reads.
+
+```sh
+kubemask inspect --live --context lab --service checkout-prod/payments-api \
+  --eks --aws-profile example --aws-region us-east-1 --eks-cluster lab
+```
+
+KubeMask runs `kubectl config view --minify` locally to compare the context's HTTPS server with the EKS endpoint. If the URLs differ, KubeMask omits AWS findings. This includes alternate proxy URLs. KubeMask leaves kubeconfig unchanged and never scans accounts or Regions. You don't need to install or create anything in the cluster.
+
+| Check | Additional read access | If the data is missing |
+| --- | --- | --- |
+| Cluster | `eks:DescribeCluster` | KubeMask keeps the Kubernetes results and skips the remaining EKS reads. |
+| Managed VPC CNI, CoreDNS, kube-proxy and EBS CSI | `eks:ListAddons`, `eks:DescribeAddon` | Check the read status. `not_managed` means only that the complete list of managed add-ons omitted this add-on. |
+| Optional `--eks-nodegroups` | Kubernetes `get` on individual Nodes, then `eks:DescribeNodegroup` for linked managed groups | KubeMask reports missing mappings or access. It never infers a group for an unassigned Pod. |
+
+Each inspection can read up to two pages of add-ons, four add-on descriptions, six distinct assigned Nodes and four managed groups. The `eks.amazonaws.com/nodegroup` label links Nodes to groups. EKS checks have a separate 60-second limit. Each command has a 12-second limit and a 2 MiB response limit. A repeat inspection repeats these reads.
+
+Before you interpret the counts, check for `limited`, `unmapped`, `denied`, `expired`, `invalid_token`, `authentication_failed`, `timeout` or `unavailable`. For an invalid token, check the selected profile and its validity in that Region.
+
+The infrastructure section shows only fixed health categories and issue counts. Unknown issue codes appear as `Other`. If you see a degraded VPC CNI add-on alongside a Pod sandbox warning, investigate networking. Those observations alone do not prove subnet exhaustion.
+
+## Default reproduction case
+
+A core `v1` Service must have a nonempty selector and match zero supplied Pods in its namespace. One candidate Pod must have all the required keys and exactly one differing value.
+
+- Give each Service and Pod an explicit name and namespace. KubeMask compares only the Pods you supply, even if the input includes Deployments. For other workload data, use `inspect`.
+- Separate rendered documents with `---`. You can also use a v1 List or a typed list of a supported resource.
+- KubeMask rejects nested lists, continuation tokens and conflicting item types. It also rejects anchors, aliases, duplicate keys and explicit YAML tags. Quote numeric and boolean-like label values.
+- Each input can contain up to 4 MiB, 1,024 documents and 1,024 objects after list expansion. Each label or selector map that KubeMask checks can contain up to 128 entries.
+
+KubeMask builds new objects without the original comments, extra resources, images, annotations, ports or environment variables. It reads both snapshots back and checks the [selector semantics](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors). It stops if the input is ambiguous or a check fails. The [privacy guide](SECURITY.md) explains what remains visible.
+
+## Verify your installation
+
+Since v0.2.0, each [release](https://github.com/wonderg/kubemask/releases/latest) includes signed build provenance, checksums and a CycloneDX inventory of linked Go modules. Before publication, CI verifies the signatures on pinned upstream commits and checks the module contents.
+
+Use the tag for the version you installed.
+
+```sh
+gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
+  --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
+  --source-ref refs/tags/v0.6.0 --deny-self-hosted-runners
+```
+
+The [verification guide](SECURITY.md#verify-a-release) explains how to check the archives and what each check covers.
+
+## Build from source
+
+Use [Go](https://go.dev/dl/) 1.27.5 or newer. To install just the CLI, run `go install github.com/wonderg/kubemask/cmd/kubemask@latest`.
+
+```sh
+git clone https://github.com/wonderg/kubemask.git
+cd kubemask
+go build -o kubemask ./cmd/kubemask
+./kubemask ask examples/input.yaml
+```
+
+To compare the two snapshots from the source checkout, use a new output directory.
+
+```sh
+./kubemask reproduce examples/input.yaml --out review
+diff -u review/mismatch.yaml review/control.yaml
+```
 
 ## Use the Go library
 
@@ -322,6 +400,11 @@ if err != nil {
 fmt.Println(pair.Decode(pair.Explanation()))
 ```
 
-To install just the CLI, run `go install github.com/wonderg/kubemask/cmd/kubemask@latest`.
+To inspect a Service, call `kubemask.Inspect(reader, "namespace/service")`. If the input contains one Service, you can pass an empty string.
+
+To allow missing labels and up to two changes, specify the Pod in `options`. Call `ReproduceWith(reader, options, Changes{IncludeMissing: true, MaxChanges: 2})`.
+
+[![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Privacy and security](SECURITY.md) · [Apache 2.0](LICENSE)
