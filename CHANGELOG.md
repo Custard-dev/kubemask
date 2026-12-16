@@ -2,10 +2,15 @@
 
 [Download a release](https://github.com/wonderg/kubemask/releases) · [Verify a download](SECURITY.md#verify-a-release)
 
-## [Unreleased](https://github.com/wonderg/kubemask/compare/v0.5.0...main)
+## [Unreleased](https://github.com/wonderg/kubemask/compare/v0.6.0...main)
+
+## [v0.6.0](https://github.com/wonderg/kubemask/releases/tag/v0.6.0) — 2026-12-16
 
 ### Added
 
+- Use `kubemask chat` to print a fictional selector prompt or save it with `--out`. Keep `--session` private and use it with the original input to restore aliases locally with `kubemask decode`. [#13](https://github.com/wonderg/kubemask/issues/13)
+- Add `--compact` to `chat` or a provider request to preserve the verified selector comparison in fewer bytes. Full YAML remains the default. [#12](https://github.com/wonderg/kubemask/issues/12)
+- Use `--usage` for local token estimates and available provider counters. Set `--max-input-tokens` to reject a prompt above your estimated budget before export or sending. [#11](https://github.com/wonderg/kubemask/issues/11)
 - Release archives now include this changelog alongside the README.
 
 ### Changed

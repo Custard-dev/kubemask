@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -27,8 +28,10 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Check numeric ports outside the random IDs.
+	visible := regexp.MustCompile(`(service|ns|pod|key|value)-[0-9a-f]{12}\b`).ReplaceAllString(string(public)+x.Explanation(), "alias")
 	for _, marker := range []string{"payments-api", "checkout-prod", "payments", "7d9c6f84b5", "release", "sandbox", "demo-team", "registry.", "demo-customer", "EXAMPLE_CUSTOMER", "8443", "9443", "synthetic-private-marker", "hidden", "Fictional input", "region"} {
-		if strings.Contains(string(public)+x.Explanation(), marker) {
+		if strings.Contains(visible, marker) {
 			t.Errorf("original marker %q present", marker)
 		}
 	}
@@ -148,7 +151,13 @@ func FuzzReproduce(f *testing.F) {
 		}
 		src := fmt.Sprintf("apiVersion: %q\nkind: Service\nmetadata: {name: demo, namespace: lab}\nspec: {selector: {k: %q}}\n---\napiVersion: v1\nkind: Pod\nmetadata: {name: trial, namespace: lab, labels: {k: %q}}", version, expected, actual)
 		x, err := Reproduce(strings.NewReader(src), Options{})
-		if err == nil && (x.Mismatch == x.Control || x.Control == "") {
+		if err != nil {
+			return
+		}
+		if rows, err := x.Compact(); err != nil || !json.Valid([]byte(rows)) {
+			t.Fatal("invalid selector comparison", err)
+		}
+		if x.Mismatch == x.Control || x.Control == "" {
 			t.Fatal("invalid pair")
 		}
 	})

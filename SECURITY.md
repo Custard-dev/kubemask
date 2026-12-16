@@ -7,7 +7,7 @@ Starting with v0.2.0, GitHub Actions signs [build provenance](https://docs.githu
 After installing from Homebrew, use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to check the installed executable. Set the tag to the version you installed.
 
 ```sh
-tag=v0.5.0
+tag=v0.6.0
 gh attestation verify "$(command -v kubemask)" \
   --repo wonderg/kubemask \
   --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
@@ -18,7 +18,7 @@ To verify the published files before extracting anything, run these commands fro
 
 ```sh
 set -e
-tag=v0.5.0
+tag=v0.6.0
 gh release download "$tag" --repo wonderg/kubemask
 for file in *.tar.gz checksums.txt sbom.cdx.json; do
   gh attestation verify "$file" --bundle provenance.jsonl \
@@ -61,6 +61,13 @@ KubeMask generates an example of a specific selector error. Review the generated
 - Decoded text contains original names and label values. Treat it as sensitive. Use `--masked` in shared terminals and avoid putting sensitive identifiers in command arguments.
 - Preview a provider request before sending. The body includes the fixed request text and fictional data. For direct API calls, credentials are added separately to the relevant provider's request headers. HTTP redirects are refused. Provider error bodies are suppressed. Model outputs are untrusted and may contradict the local check.
 - No provider is contacted by default. `--send --yes` bypasses the interactive review. Anyone who controls your configured model service may have access to the transmitted data. Consider the provider's logging and retention policies.
+
+### Manual chats and usage
+
+- Only copy the reviewed fictional prompt. Full and compact prompts reveal the selector relationships described above. Clipboard managers, browser extensions and chat history may retain anything you paste.
+- The optional `chat --session` file contains a random key and a keyed digest of the input and selection options. Anyone with this file can test candidate inputs. Keep it private and delete it when finished. The reverse mapping is rebuilt in memory from the unchanged source during `decode`.
+- Use a private directory. KubeMask creates new prompt and session files with mode `0600`. Your shell controls permissions on redirected output. Treat the decoded reply as sensitive, untrusted text. KubeMask accepts replies up to 1 MiB, strips terminal controls and never runs suggested commands.
+- Usage reports go to stderr. Local estimates exclude provider overhead. Reported counts come from provider responses and may be incomplete. KubeMask sends no separate telemetry request.
 
 ## Local client integrations
 

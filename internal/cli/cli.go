@@ -27,7 +27,7 @@ func New() *cobra.Command { return newCommand(environment{getenv: os.Getenv}) }
 func newCommand(env environment) *cobra.Command {
 	root := &cobra.Command{
 		Use: "kubemask", Short: "Inspect a Service and share fictional selector examples",
-		SilenceUsage: true, SilenceErrors: true, Version: "0.5.0",
+		SilenceUsage: true, SilenceErrors: true, Version: "0.6.0",
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var opts kubemask.Options
@@ -53,10 +53,11 @@ func newCommand(env environment) *cobra.Command {
 	ask.Flags().BoolVar(&send, "send", false, "preview and confirm sending the fictional examples")
 	ask.Flags().BoolVar(&yes, "yes", false, "with --send, skip interactive confirmation")
 	ask.Flags().BoolVar(&masked, "masked", false, "leave fictional names in the answer")
-	for _, cmd := range []*cobra.Command{ask, reproduce} {
-		cmd.Flags().BoolVar(&changes.IncludeMissing, "include-missing", false, "allow absent selector keys in the mismatch")
-		cmd.Flags().IntVar(&changes.MaxChanges, "max-changes", 1, "allow up to 8 labels with an explicit --pod")
-	}
+	var format promptOptions
+	format.flags(ask)
+	changeFlags(ask, &changes)
+	changeFlags(reproduce, &changes)
+	chatCommands(root, &file, &opts, &changes)
 	run := func(cmd *cobra.Command, args []string) error {
 		file, err := inputFile(file, args)
 		if err != nil {
@@ -67,6 +68,9 @@ func newCommand(env environment) *cobra.Command {
 		}
 		if yes && !send {
 			return errors.New("--yes requires --send")
+		}
+		if name == "demo" && format != (promptOptions{}) {
+			return errors.New("choose a provider for prompt options, or use chat for manual export")
 		}
 		if name == "demo" && (send || model != "") {
 			return errors.New("demo mode uses no provider: omit --send and --model")
@@ -97,7 +101,11 @@ func newCommand(env environment) *cobra.Command {
 		}
 		answer := x.Explanation()
 		if name != "demo" {
-			request, err := provider.Prepare(name, model, x)
+			p, err := format.build(cmd, x)
+			if err != nil {
+				return err
+			}
+			request, err := p.Prepare(name, model)
 			if err != nil {
 				return err
 			}
@@ -114,9 +122,18 @@ func newCommand(env environment) *cobra.Command {
 					return errors.New("cancelled: nothing sent")
 				}
 			}
-			commentary, err := request.Send(cmd.Context(), env.getenv, env.transport)
+			var usage *provider.Usage
+			if format.usage {
+				usage = &provider.Usage{}
+			}
+			commentary, err := request.SendWithUsage(cmd.Context(), env.getenv, env.transport, usage)
 			if err != nil {
 				return err
+			}
+			if usage != nil {
+				if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "Reported tokens ", usage.String()); err != nil {
+					return err
+				}
 			}
 			answer = "Verified locally\n" + answer + "\n\nModel commentary (unverified)\n" + commentary
 		}
@@ -150,4 +167,9 @@ func save(dir string, x kubemask.Example) error {
 		}
 	}
 	return nil
+}
+
+func changeFlags(cmd *cobra.Command, changes *kubemask.Changes) {
+	cmd.Flags().BoolVar(&changes.IncludeMissing, "include-missing", false, "allow absent selector keys in the mismatch")
+	cmd.Flags().IntVar(&changes.MaxChanges, "max-changes", 1, "allow up to 8 labels with an explicit --pod")
 }

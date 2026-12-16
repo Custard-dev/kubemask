@@ -36,11 +36,16 @@ func (r Request) Preview() string { return r.endpoint + "\n" + string(r.body) }
 
 // Prepare builds a previewable request without reading credentials or starting a client.
 func Prepare(name, model string, example kubemask.Example) (Request, error) {
+	return fullPrompt(example).Prepare(name, model)
+}
+
+// Prepare wraps the exact previewed prompt for an API or CLI.
+func (p Prompt) Prepare(name, model string) (Request, error) {
 	local := name == "codex" || name == "claude"
 	if (!local || model != "") && !modelID.MatchString(model) {
 		return Request{}, errors.New("supply a model ID with --model (letters, digits, dot, colon, dash or underscore)")
 	}
-	text := prompt + example.Explanation() + "\nFirst snapshot:\n" + example.Mismatch + "\nControl snapshot:\n" + example.Control
+	text := p.text
 	if local {
 		return cliRequest(name, model, text), nil
 	}
@@ -77,8 +82,23 @@ func Prepare(name, model string, example kubemask.Example) (Request, error) {
 // Send uses fixed destinations. Redirects could forward the body and
 // custom provider credentials, so even same-host redirects are refused.
 func (r Request) Send(ctx context.Context, getenv func(string) string, transport http.RoundTripper) (string, error) {
+	return r.SendWithUsage(ctx, getenv, transport, nil)
+}
+
+// SendWithUsage also requests structured CLI output when counters are requested.
+func (r Request) SendWithUsage(ctx context.Context, getenv func(string) string, transport http.RoundTripper, usage *Usage) (string, error) {
+	if usage != nil {
+		*usage = Usage{}
+	}
 	if r.cli != nil {
-		return r.cli.run(ctx, r.body)
+		if usage == nil {
+			return r.cli.run(ctx, r.body)
+		}
+		raw, err := r.cli.metered().run(ctx, r.body)
+		if err != nil {
+			return "", err
+		}
+		return clientReply(r.name, raw, usage)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.endpoint, bytes.NewReader(r.body))
 	if err != nil {
@@ -119,6 +139,9 @@ func (r Request) Send(ctx context.Context, getenv func(string) string, transport
 	buf, err := io.ReadAll(io.LimitReader(res.Body, maxReply+1))
 	if err != nil || len(buf) > maxReply {
 		return "", errors.New("invalid or oversized provider response")
+	}
+	if usage != nil {
+		*usage = counters(r.name, buf)
 	}
 	return parse(r.name, buf)
 }
@@ -170,6 +193,19 @@ func parse(name string, data []byte) (string, error) {
 		}
 	}
 	return cleanText(strings.Join(lines, "\n"))
+}
+
+// ReadReply accepts bounded, untrusted browser text and strips terminal controls.
+func ReadReply(r io.Reader) (string, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxReply+1))
+	if err != nil || len(b) > maxReply {
+		return "", errors.New("cannot read chat reply within 1 MiB")
+	}
+	text, err := cleanText(string(b))
+	if strings.HasPrefix(text, prompt) || strings.HasPrefix(text, compactIntro) {
+		return "", errors.New("expected the chat reply, received a prompt")
+	}
+	return text, err
 }
 
 // Model responses are untrusted text, even on a local terminal.

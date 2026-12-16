@@ -31,6 +31,8 @@ func execute(env environment, stdin string, args ...string) (string, string, err
 
 func checkPrivate(t *testing.T, data string) {
 	t.Helper()
+	// A random 12-digit hex alias can contain the sample port by chance.
+	data = regexp.MustCompile(`(service|ns|pod|key|value)-[0-9a-f]{12}\b`).ReplaceAllString(data, "alias")
 	for _, s := range []string{"payments-api", "payments", "checkout-prod", "release:", "sandbox", "7d9c6f84b5", "EXAMPLE_CUSTOMER", "demo-customer", "registry.", "8443", "9443", "test-secret"} {
 		if strings.Contains(data, s) {
 			t.Fatalf("private marker %q present", s)

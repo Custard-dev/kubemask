@@ -22,6 +22,7 @@ type Example struct {
 	Control  string
 	decode   func(string) string
 	summary  string
+	compact  comparison
 }
 
 // Decode restores only complete aliases issued for this example. Unknown
@@ -60,21 +61,25 @@ func Reproduce(r io.Reader, opts Options) (Example, error) {
 
 // ReproduceWith permits explicit, bounded extensions to the default change.
 func ReproduceWith(r io.Reader, opts Options, policy Changes) (Example, error) {
-	s, err := readSnapshot(r)
-	if err != nil {
-		return Example{}, err
-	}
-	a, err := s.analyze(opts.Service)
-	if err != nil {
-		return Example{}, err
-	}
-	original, err := a.choose(opts.Pod, policy)
+	original, err := choosePair(r, opts, policy)
 	if err != nil {
 		return Example{}, err
 	}
 	var id [6]byte
 	rand.Read(id[:])
 	return generate(original, hex.EncodeToString(id[:]))
+}
+
+func choosePair(r io.Reader, opts Options, policy Changes) (difference, error) {
+	s, err := readSnapshot(r)
+	if err != nil {
+		return difference{}, err
+	}
+	a, err := s.analyze(opts.Service)
+	if err != nil {
+		return difference{}, err
+	}
+	return a.choose(opts.Pod, policy)
 }
 
 func generate(original difference, id string) (Example, error) {
@@ -131,7 +136,7 @@ func generate(original difference, id string) (Example, error) {
 	} else {
 		explanation += fmt.Sprintf("The control sets %d Pod labels for comparison only.", len(changed))
 	}
-	return Example{Mismatch: failure, Control: passing, decode: decoder(names), summary: explanation}, nil
+	return Example{Mismatch: failure, Control: passing, decode: decoder(names), summary: explanation, compact: compareLabels(svc, pod)}, nil
 }
 
 // Build from scratch. Never copy a manifest and try to find all the

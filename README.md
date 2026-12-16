@@ -31,7 +31,7 @@ KubeMask gives each value its own alias and builds two small examples on your ma
 
 *The diagram shortens the aliases for readability. KubeMask generates fresh aliases on each run.*
 
-With `--send`, you can review the fixed question, the comparison and both fictional examples before confirming. The provider can still see how the Service and Pod relate. The original YAML and alias map stay on your machine.
+With `--send`, you can review the exact fictional prompt before confirming. The provider can still see how the Service and Pod relate. The original YAML and alias map stay on your machine.
 
 KubeMask restores recognized names and label values in the reply locally. **Treat the decoded answer as sensitive.** Use `--masked` if you plan to share it. [Read the privacy limits](SECURITY.md#before-sharing).
 
@@ -55,10 +55,47 @@ From v0.2.0, each [release](https://github.com/wonderg/kubemask/releases/latest)
 ```sh
 gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
   --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
-  --source-ref refs/tags/v0.5.0 --deny-self-hosted-runners
+  --source-ref refs/tags/v0.6.0 --deny-self-hosted-runners
 ```
 
 Use the tag matching your downloaded release. See the [verification guide](SECURITY.md#verify-a-release) for checking archives and understanding the scope of each check.
+
+## Copy a prompt into a browser chat
+
+Use `chat` and `decode` offline. Neither command starts an AI client, opens a browser or contacts Kubernetes. KubeMask builds a fictional **Service and Pod selector mismatch** from your input. It cannot sanitize arbitrary configuration, logs or secrets for sharing.
+
+Print the prompt to stdout, or save it and a private session for a later reply. Each export generates fresh aliases.
+
+```sh
+sample="$(brew --prefix kubemask)/share/kubemask/examples/input.yaml"
+kubemask chat "$sample"
+kubemask chat "$sample" --compact --usage --out prompt.txt --session case.key
+```
+
+Review and copy **only the contents of `prompt.txt`** into your chat. Keep the original file and `case.key` private. Save the response as plain text in `answer.txt`, then run the following locally.
+
+```sh
+kubemask decode "$sample" --session case.key --reply answer.txt --usage
+```
+
+Omit `--reply` to paste the reply into the terminal and press Ctrl-D on a new line. Only complete aliases from this export are restored. A reply with no recognized aliases is rejected. **Decoded text can contain real names and values.** Keep it out of the chat and shared logs.
+
+Both output files must be new and are created with owner-only permissions. You can omit `--out` and still use `--session` with stdout. To decode, keep the exact original bytes and repeat any `--service`, `--pod`, `--include-missing` and `--max-changes` options. Delete the session when finished. [Read what the prompt reveals](SECURITY.md#before-sharing).
+
+## Compare prompt sizes and token usage
+
+```sh
+kubemask chat "$sample" --compact --usage
+kubemask ask "$sample" --provider codex --compact --usage --max-input-tokens 500
+```
+
+Both commands work offline. On the payments sample, compact mode reduces the prompt from 1,627 to 531 bytes (67%). Run `--usage` to measure your own case.
+
+- **`--compact`** replaces the two default YAML snapshots with one row per selector key. Each row gives the fictional key, required value and current Pod value (`null` if absent). KubeMask reconstructs the mismatch and matching control and checks both against the full examples before export. This preserves the selector evidence, including repeated values. A model may still interpret the two formats differently.
+- **`--usage`** prints exact prompt bytes and an estimated input token count to stderr. Compact mode compares both formats with the same aliases. On `decode`, it estimates the cleaned reply before restoring names. Estimates use a local heuristic for letters, digits, spaces and punctuation. Model tokenization, client instructions, history and request metadata can change actual usage.
+- **`--max-input-tokens`** rejects an over-budget estimate before export, credential lookup or client launch. Zero disables the limit. The check never truncates the comparison and cannot cap the provider bill.
+
+With `ask --send --usage`, KubeMask also prints the token counts returned by OpenAI, Anthropic, Gemini, Ollama, Codex or Claude Code when available. The CLI integrations request structured output for this option. Missing usage is shown as `unavailable`. Cache and reasoning counts can overlap other totals. Browser chats provide only local estimates. KubeMask keeps no spending history and does not calculate prices.
 
 ## Use your Codex or Claude Code login
 
@@ -263,7 +300,7 @@ If Ollama is running with that model installed, add `--send`. Review the exact n
 
 For the direct OpenAI, Anthropic and Gemini APIs, set the relevant credential in your environment and supply a model ID available to your account. Normal API charges and provider data policies may apply. The model ID is sent as supplied. The `openai` and `anthropic` API options are separate from the `codex` and `claude` CLI options. Check where your Ollama server processes the selected model.
 
-**What leaves your machine?** The request includes a fixed question, a fictional diagnosis and the two fictional snapshots. KubeMask keeps the mapping in memory for one invocation. It replaces recognized aliases in the response locally, once. The program displays the verified result and the model's unverified commentary separately. Models may change a name, omit it or make an incorrect inference.
+**What leaves your machine?** The request includes a fixed question and a fictional comparison, either as two YAML snapshots with a diagnosis or as compact rows. KubeMask keeps the mapping in memory for one invocation. It replaces recognized aliases in the response locally, once. The program displays the verified result and the model's unverified commentary separately. Models may change a name, omit it or make an incorrect inference.
 
 For unattended use, `--send --yes` skips confirmation. This is required when sending with stdin as the manifest source. Protect decoded output from shared logs. Provider requests have no arbitrary prompt field or persisted session. Live inspection cannot send a provider request.
 
