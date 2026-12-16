@@ -19,6 +19,29 @@ For a new diagnostic, include a failing example, a control that changes the smal
 
 See [SECURITY.md](SECURITY.md) for private reporting.
 
+## Pull request checks
+
+The `lint` job checks Go, Python, shell scripts and GitHub Actions. CI verifies the SHA-256 digest of each linter archive before running it. See [the installer](scripts/install-ci-linters.sh) for the exact versions. On your machine, install the tools for your platform and run these commands from the repository root.
+
+```sh
+golangci-lint run ./...
+actionlint
+shellcheck scripts/*.sh
+zizmor --offline .github/workflows
+ruff check --isolated --no-cache --select E4,E7,E9,F,B scripts
+```
+
+The `test` job checks all six provider previews with synthetic data. It also fuzzes the selector logic for 15 seconds. To reproduce that step, run `go test -run='^$' -fuzz='^FuzzReproduce$' -fuzztime=15s -parallel=2 ./pkg/kubemask`.
+
+On pull requests, the job summary highlights Go blocks that overlap changed lines and received no test coverage. These are review hints. The report uses local Git history and the Go coverage profile. It sends no source or coverage data to an external review service.
+
+To check your committed changes locally, run the following with an up-to-date `origin/main`.
+
+```sh
+go test -race -coverprofile=coverage.out ./...
+python3 -B scripts/coverage_review.py coverage.out "$(git merge-base origin/main HEAD)"
+```
+
 ## Supply chain checks
 
 Use the exact Go toolchain from `go.mod`, Python 3.10+ and an authenticated GitHub CLI. Check any module change against the upstream source before updating `scripts/sources.json`. Keep the release tag, exact commit and checksum changes together. A missing signature blocks the change.
