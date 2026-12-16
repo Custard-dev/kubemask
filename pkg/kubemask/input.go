@@ -44,7 +44,7 @@ type snapshot struct {
 // references before looking up any fields, including in unused resources.
 func checkNode(n ast.Node, depth int) error {
 	if depth > 64 {
-		return errInput
+		return errors.New("input exceeds 64 levels of nesting. Remove unrelated nested fields")
 	}
 	switch node := n.(type) {
 	case *ast.AnchorNode, *ast.AliasNode, *ast.TagNode, *ast.DirectiveNode, *ast.MergeKeyNode:
@@ -103,8 +103,11 @@ func readLabels(n ast.Node) (map[string]string, error) {
 		return values, nil
 	}
 	m, ok := n.(*ast.MappingNode)
-	if !ok || len(m.Values) > maxLabels {
+	if !ok {
 		return nil, errLabels
+	}
+	if len(m.Values) > maxLabels {
+		return nil, errors.New("label or selector map exceeds 128 entries. Keep all selector keys and omit unrelated labels")
 	}
 	for _, item := range m.Values {
 		key, kok := stringValue(item.Key)
@@ -165,7 +168,7 @@ func (s *snapshot) add(n ast.Node, parent, inherited string) error {
 	}
 	s.count++
 	if s.count > maxObjects {
-		return errors.New("input exceeds 1024 objects after List expansion")
+		return errors.New("input exceeds 1024 objects after List expansion. Keep one Service and all Pods in its namespace")
 	}
 	primary := kind == "Service" || kind == "Pod"
 	if !primary && (s.objects == nil || versions[kind] == "") {
@@ -184,6 +187,16 @@ func (s *snapshot) add(n ast.Node, parent, inherited string) error {
 		var obj kube.Object
 		if err := yaml.NodeToValue(n, &obj); err != nil {
 			return errInput
+		}
+		// Only allow validated enum values to enter the public report.
+		if kind == "Service" {
+			for _, p := range obj.Spec.Ports {
+				switch p.Protocol {
+				case "", "TCP", "UDP", "SCTP":
+				default:
+					return errors.New("unsupported Service port protocol")
+				}
+			}
 		}
 		obj.Kind = kind
 		id := kind + "/" + ns + "/" + name
@@ -241,7 +254,7 @@ func parse(input io.Reader, inspect bool) (*snapshot, error) {
 		return nil, errors.New("unable to read input")
 	}
 	if len(data) > maxInput {
-		return nil, errors.New("manifest exceeds 4 MiB")
+		return nil, errors.New("manifest exceeds 4 MiB. Omit unrelated fields and keep all Pods in the Service namespace")
 	}
 	s := &snapshot{services: map[string]resource{}, pods: map[string]resource{}}
 	if inspect {
@@ -255,7 +268,7 @@ func parse(input io.Reader, inspect bool) (*snapshot, error) {
 		return nil, errInput
 	}
 	if len(file.Docs) > maxObjects {
-		return nil, errors.New("input exceeds 1024 documents")
+		return nil, errors.New("input exceeds 1024 documents. Keep one Service and all Pods in its namespace")
 	}
 	for i, doc := range file.Docs {
 		if doc.Body == nil {

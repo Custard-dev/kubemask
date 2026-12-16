@@ -106,11 +106,11 @@ Read the files as separate snapshots. Both use a placeholder image for static an
 
 ## Inspect a Service before making an example
 
-Build this branch for the preview commands below. The stable v0.2.0 release predates inspection.
+Inspection requires v0.3.0 or later. Try the [fictional List](examples/list.yaml) to see how a scaled-down Deployment and equally close candidates appear together.
 
 ```sh
 ./kubemask inspect examples/input.yaml
-./kubemask inspect examples/input.yaml --output json
+./kubemask inspect examples/list.yaml --output json
 kubectl --context lab -n checkout-prod get services,pods -o json \
   | ./kubemask inspect - --service checkout-prod/payments-api
 ```
@@ -122,11 +122,11 @@ The `v1alpha1` JSON report contains counts and states, without resource names, l
 | Section | How to read it |
 | --- | --- |
 | `selection` | `matched`, `zero_matches`, `selectorless` or `external_name`. A terminal or deleting Pod can match labels but does not count as active and ready. Missing readiness is unknown. |
-| `candidates` | For zero matches, distance counts absent keys and different values. Extra labels are free. Groups share the same differences and observed values. Controller counts use owner UIDs and follow supplied ReplicaSets to their controllers. Equal distance cannot establish intent. |
+| `candidates` | For zero matches, distance counts absent keys and different values. Extra labels are free. Groups share the same differences and observed values. Controller counts use owner UIDs and follow supplied ReplicaSets to their controllers. The report counts Pods without a supplied controller separately and warns about tied similarity groups. Even a single group cannot establish workload intent. |
 | `reproduction` | Availability under the default one-value rule. Inspection never picks a winner from a tie. |
 | `templates` | Deployment, StatefulSet and DaemonSet template matches are separate from live Pods. Check desired scale before editing any labels. Unknown replicas and DaemonSets never imply scale-to-zero. |
 | `endpointSlices` | Slice counts and endpoint condition observations across address families. Distinct selected Pod UIDs are counted once. Empty slices, unready entries and absent readiness are separate states. |
-| `namedPorts` | Each zero-based Service port index with a named target reports resolution across selected Pods, including restartable init containers. Slice port counts use the Service port name, protocol and any resolved port number. Numeric targets are skipped. |
+| `namedPorts` | Each zero-based Service port index with a named target reports the protocol and resolution across selected Pods, including restartable init containers. Slice port counts use the Service port name, protocol and any resolved port number. Numeric targets are skipped. |
 
 Missing optional evidence in a file is `not_supplied`. Live reads distinguish `not_requested`, `unavailable` and a successful query with `no_slices`. Read the status before interpreting zero counts. These checks do not test network traffic.
 
@@ -137,9 +137,9 @@ Missing optional evidence in a file is `not_supplied`. Live reads distinguish `n
   --workloads --endpoints --output json
 ```
 
-Only `inspect --live` invokes kubectl. Both context and namespace/name are mandatory. The default live reads need get access to that Service and list access to namespace Pods. Add `--workloads` to list Deployments, StatefulSets, DaemonSets and ReplicaSets, or `--endpoints` to list EndpointSlices filtered by Service label. A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Repeat the check if objects are changing.
+Only `inspect --live` invokes kubectl. Both context and namespace/name are mandatory. The default live reads need get access to that Service and list access to namespace Pods. Add `--workloads` to list Deployments, StatefulSets, DaemonSets and ReplicaSets, or `--endpoints` to list EndpointSlices filtered by Service label. A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Add `--repeat-after 5s` to collect once more after a delay of one second to one minute. The report shows the latest counts, both UTC collection times and whether the aggregate evidence changed. A swap between two Pods can leave the counts unchanged. The exit policy uses the latest result.
 
-KubeMask limits each kubectl response to 32 MiB and the collection to two minutes. The projected objects must still fit the input limits below. See [collector privacy](SECURITY.md#live-inspection).
+KubeMask limits each kubectl response to 32 MiB and each collection to two minutes. The projected objects must still fit the input limits below. See [collector privacy](SECURITY.md#live-inspection).
 
 ### Additional examples with explicit change limits
 

@@ -28,6 +28,7 @@ type Selection struct {
 	PodsExamined int    `json:"podsExamined"`
 	Matched      int    `json:"matched"`
 	Ready        int    `json:"activeReady"`
+	Unready      int    `json:"activeUnready"`
 	Unknown      int    `json:"unknownReadiness"`
 	Inactive     int    `json:"inactive"`
 }
@@ -39,6 +40,7 @@ type Candidates struct {
 	Multiple      int     `json:"multipleDifferences"`
 	Nearest       int     `json:"nearestDistance,omitempty"`
 	Ties          int     `json:"nearestPods"`
+	NearestGroups int     `json:"nearestGroups"`
 	Groups        []Group `json:"groups"`
 }
 
@@ -48,6 +50,7 @@ type Group struct {
 	Different   int `json:"differentValues"`
 	Pods        int `json:"pods"`
 	Controllers int `json:"knownControllers"`
+	Unresolved  int `json:"podsWithoutResolvedController"`
 }
 
 type difference struct {
@@ -187,10 +190,18 @@ func (s *snapshot) group(a analysis) Candidates {
 	c := Candidates{Groups: []Group{}}
 	groups := map[string]*Group{}
 	owners := map[string]map[string]bool{}
+	controllers := map[string]bool{}
 	parents := map[string]string{}
 	for _, o := range s.objects {
-		if o.Kind == "ReplicaSet" && o.Metadata.Namespace == a.svc.ns && o.Metadata.UID != "" {
+		if o.Metadata.Namespace != a.svc.ns || o.Metadata.UID == "" {
+			continue
+		}
+		switch o.Kind {
+		case "ReplicaSet":
 			parents[o.Metadata.UID] = controller(o)
+			fallthrough
+		case "Deployment", "StatefulSet", "DaemonSet":
+			controllers[o.Metadata.UID] = true
 		}
 	}
 	for _, d := range a.alternatives {
@@ -230,10 +241,16 @@ func (s *snapshot) group(a analysis) Candidates {
 		if uid != "" {
 			owners[id][uid] = true
 		}
+		if !controllers[uid] {
+			groups[id].Unresolved++
+		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
 		g := groups[id]
 		g.Controllers = len(owners[id])
+		if g.Missing+g.Different == c.Nearest {
+			c.NearestGroups++
+		}
 		c.Groups = append(c.Groups, *g)
 	}
 	slices.SortStableFunc(c.Groups, func(x, y Group) int { return (x.Missing + x.Different) - (y.Missing + y.Different) })

@@ -218,3 +218,66 @@ func TestInspectionStates(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbiguousGroupsAndOwners(t *testing.T) {
+	r, err := Inspect(strings.NewReader(objects+`  - apiVersion: v1
+    kind: Pod
+    metadata: {namespace: lab, name: second, labels: {app: private-cart}, ownerReferences: [{controller: true, uid: private-absent}]}
+`), "")
+	if err != nil || r.Candidates.NearestGroups != 2 || r.Candidates.Ties != 2 {
+		t.Fatal(err, r)
+	}
+	unknown := 0
+	for _, g := range r.Candidates.Groups {
+		unknown += g.Unresolved
+	}
+	if unknown != 2 {
+		t.Fatal(r.Candidates)
+	}
+}
+
+func TestPartialNamedTarget(t *testing.T) {
+	data := strings.Replace(objects, "tier: worker", "tier: api", 1) + `  - apiVersion: v1
+    kind: Pod
+    metadata: {namespace: lab, name: second, labels: {app: private-cart, tier: api}}
+    spec:
+      containers: [{ports: [{name: http, protocol: UDP, containerPort: 8080}]}]
+    status:
+      conditions: [{type: Ready, status: "False"}]
+`
+	r, err := Inspect(strings.NewReader(data), "")
+	if err != nil || r.Selection.Unready != 1 || r.NamedPorts[0].Protocol != "TCP" || r.NamedPorts[0].Missing != 1 || r.NamedPorts[0].Resolved != 1 {
+		t.Fatal(err, r)
+	}
+	if _, err := Inspect(strings.NewReader(strings.Replace(data, "targetPort: http", "targetPort: http, protocol: private-text", 1)), ""); err == nil || strings.Contains(err.Error(), "private-text") {
+		t.Fatal("untrusted protocol")
+	}
+}
+
+func TestTwoEditsAreBothRequired(t *testing.T) {
+	input := strings.Replace(objects, "app: private-cart, tier: worker", "app: other, tier: worker", 1)
+	pair, err := ReproduceWith(strings.NewReader(input), Options{Pod: "lab/private-cart"}, Changes{MaxChanges: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := readSnapshot(strings.NewReader(pair.Mismatch))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.analyze("")
+	if err != nil || len(a.alternatives) != 1 {
+		t.Fatal(err)
+	}
+	d := a.alternatives[0]
+	if len(d.keys) != 2 {
+		t.Fatal("expected two distinct changes")
+	}
+	for _, key := range d.keys {
+		before := d.pod.fields[key]
+		d.pod.fields[key] = d.service.fields[key]
+		if matches(d.service.fields, d.pod.fields) {
+			t.Fatal("a single edit unexpectedly fixed the mismatch")
+		}
+		d.pod.fields[key] = before
+	}
+}
