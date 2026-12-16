@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="752" viewBox="0 0 800 752" role="img" aria-labelledby="title description">
+  <title id="title">How KubeMask handles an optional AI request</title>
+  <desc id="description">KubeMask turns your local Kubernetes YAML into two fictional examples. After you confirm, an AI provider receives the examples, a question and a comparison, and replies with aliases. The alias map stays on the device. KubeMask uses it to restore original names in the reply. Aliases here are shortened.</desc>
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0b3259"/>
+      <stop offset="1" stop-color="#081f40"/>
+    </linearGradient>
+    <style>
+      text { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; fill: #092043 }
+      .heading { font-size: 25px; font-weight: bold }
+      .detail { font-size: 20px; fill: #285367 }
+      .over-water { fill: #fff }
+      .under-water { fill: #bcf6fa }
+      .small { font-size: 15px; font-weight: bold; letter-spacing: 1.6px }
+      .icon { stroke: #07365a; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none }
+      .arrow { stroke: #097a81; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="798" height="750" rx="26" fill="#effbf9" stroke="#bce8e1" stroke-width="2"/>
+  <rect x="16" y="213" width="612" height="326" rx="22" fill="url(#sea)"/>
+
+  <!-- The map bypasses the provider and goes directly to local decoding. -->
+  <g class="arrow">
+    <path d="M578 154H684Q712 154 712 182V305M712 447V570Q712 598 684 598H564" stroke-dasharray="5 7"/>
+    <circle cx="578" cy="154" r="4" fill="#097a81"/>
+    <path d="m573 590-9 8 9 8"/>
+  </g>
+  <g transform="translate(712 376)" text-anchor="middle">
+    <circle cy="-34" r="30" fill="#bbf4e9"/>
+    <g class="icon">
+      <path d="M-9-37v-5a9 9 0 0 1 18 0v5"/>
+      <rect x="-14" y="-37" width="28" height="21" rx="5"/>
+      <path d="M0-29v5" stroke-width="4"/>
+    </g>
+    <text y="20" font-size="21" font-weight="bold">Alias map</text>
+    <text y="45" class="detail">stays local</text>
+  </g>
+
+  <!-- Follow the same Service and Pod from the file to the decoded answer. -->
+  <g class="arrow">
+    <path d="M68 82v36m-7-7 7 7 7-7M68 186v40m-7-7 7 7 7-7M68 513v49m-7-7 7 7 7-7M68 630v16m-7-7 7 7 7-7"/>
+    <path stroke="#64ebdb" d="M68 214v12m-7-7 7 7 7-7M68 301v39m-7-7 7 7 7-7M68 411v28m-7-7 7 7 7-7M68 513v26"/>
+  </g>
+  <g transform="translate(68 50)">
+    <circle r="30" fill="#bbf4e9"/>
+    <g class="icon">
+      <path d="M-12-17H3l10 10v24h-25zM3-17v10h10M-5 0H6M-5 7H2"/>
+    </g>
+    <text x="50" y="-4" class="heading">Your Kubernetes configuration</text>
+    <text x="50" y="24" class="detail">Service payments-api selects release=payments-v1.</text>
+    <text x="50" y="48" class="detail">Pod payments-v2-7d9c6f84b5-k8m2p has release=payments-v2.</text>
+    <rect x="595" y="-26" width="98" height="32" rx="16" fill="#d2f3ed"/>
+    <text x="644" y="-5" class="small" text-anchor="middle" style="fill:#09696b">LOCAL</text>
+  </g>
+  <g transform="translate(68 154)">
+    <circle r="30" fill="#44e0d1"/>
+    <g class="icon">
+      <path d="M-20-4Q-20-10-14-10H14Q20-10 20-4V3Q20 11 12 11H9Q4 11 2 6Q0 1-2 6Q-4 11-9 11H-12Q-20 11-20 3Z"/>
+      <path d="M-14-3h7M7-3h7"/>
+    </g>
+    <text x="50" y="-4" class="heading">KubeMask anonymizes the YAML</text>
+    <text x="50" y="24" class="detail">Each distinct label value gets its own alias.</text>
+  </g>
+  <g transform="translate(68 268)">
+    <circle r="30" fill="#aaf6ed"/>
+    <g class="icon">
+      <rect x="-16" y="-16" width="25" height="27" rx="3"/>
+      <path d="M-9-8H2M-9-1H0M16-8v22q0 3-3 3H-8"/>
+    </g>
+    <text x="50" y="-5" class="heading over-water">Anonymized examples</text>
+    <text x="50" y="23" class="detail under-water">Selector key-2=value-2 and Pod label key-2=value-3</text>
+  </g>
+  <g transform="translate(68 376)">
+    <circle r="30" fill="#ff956e"/>
+    <g class="icon">
+      <path d="M-11 12a9 9 0 0 1-1-18a13 13 0 0 1 25 2a8 8 0 0 1-1 16Z"/>
+      <path d="M1-8Q2-1 8 0Q2 1 1 7Q0 1-6 0Q0-1 1-8Z" fill="#092043" stroke="none"/>
+    </g>
+    <text x="50" y="-5" class="heading over-water">AI provider</text>
+    <text x="50" y="23" class="detail under-water">Claude, GPT or Gemini</text>
+    <rect x="278" y="-21" width="256" height="42" rx="21" fill="#173e60" stroke="#ff956e" stroke-width="1.5"/>
+    <text x="406" y="6" class="small" text-anchor="middle" style="fill:#ffc0a6">WITH YOUR APPROVAL</text>
+  </g>
+  <g transform="translate(68 473)">
+    <circle r="30" fill="#aaf6ed"/>
+    <g class="icon">
+      <path d="M-11-14H11Q17-14 17-8V5Q17 11 11 11H-4L-13 18V11Q-17 10-17 5V-8Q-17-14-11-14Z"/>
+      <path d="M-8-5H8M-8 2H3"/>
+    </g>
+    <text x="50" y="-5" class="heading over-water">AI response with aliases</text>
+    <text x="50" y="23" class="detail under-water">“service-A needs key-2=value-2.</text>
+    <text x="50" y="47" class="detail under-water">The Pod has key-2=value-3.”</text>
+  </g>
+  <g transform="translate(68 598)">
+    <circle r="30" fill="#44e0d1"/>
+    <g class="icon">
+      <circle cx="-8" cy="-7" r="10"/>
+      <circle cx="-10" cy="-9" r="2" fill="#07365a"/>
+      <path d="M1-3 17 13v5h-7v-5H5V8H1l-5-6"/>
+    </g>
+    <text x="50" y="-4" class="heading">KubeMask decodes locally</text>
+    <text x="50" y="24" class="detail">It looks up each alias in the local map.</text>
+  </g>
+  <g transform="translate(68 682)">
+    <circle r="30" fill="#bbf4e9"/>
+    <g class="icon">
+      <path d="M-11-14H11Q17-14 17-8V5Q17 11 11 11H-4L-13 18V11Q-17 10-17 5V-8Q-17-14-11-14Z"/>
+      <path d="m-7-1 5 5 9-10" stroke-width="3"/>
+    </g>
+    <rect x="595" y="-26" width="98" height="32" rx="16" fill="#d2f3ed"/>
+    <text x="644" y="-5" class="small" text-anchor="middle" style="fill:#09696b">LOCAL</text>
+    <text x="50" y="-4" class="heading">Response with original names</text>
+    <text x="50" y="24" class="detail">“payments-api needs release=payments-v1.</text>
+    <text x="50" y="48" class="detail">The Pod has release=payments-v2.”</text>
+  </g>
+</svg>

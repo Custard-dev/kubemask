@@ -7,15 +7,33 @@
 [![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
 
-**Share a Kubernetes selector bug without sharing the original manifests.**
+**Find out why a Kubernetes Service selects no Pods. Keep your production YAML private.**
 
-KubeMask turns a Service and a Pod into two small, fictional YAML examples. The first preserves the selector mismatch. The second changes one Pod label and proves that the Service now matches. You can share the pair with a maintainer or ask an AI provider to explain it. KubeMask restores the original names locally in the answer.
+## Why KubeMask?
 
-The CLI works offline by default. It never needs a cluster or kubeconfig. [Install with Homebrew](#install-with-homebrew) or [build from source](#build-from-source).
+Pasting a manifest into an AI chat or a public issue can expose internal service names, private registry URLs, team contacts and environment values. Redacting it by hand can hide the bug.
+
+In this [payments rollout](examples/input.yaml), the `payments-api` Service still selects `release=payments-v1`. The new Pod has `release=payments-v2`. Replace both values with `REDACTED` and the selector appears to match.
+
+KubeMask gives each value its own alias and builds two small examples on your machine. It leaves out unrelated fields and verifies that the first example reproduces the mismatch. In the second, changing one Pod label makes the selector match.
+
+**Offline by default.** You can inspect both examples or get a local explanation without a cluster, kubeconfig or AI account. [Install with Homebrew](#install-with-homebrew) or [build from source](#build-from-source).
+
+## What happens when you ask an AI provider?
+
+<p align="center">
+  <a href="assets/flow.png"><img src="assets/flow.png" width="800" alt="KubeMask turns your local Kubernetes YAML into fictional examples. If you send them to Claude, GPT or Gemini, the provider replies with aliases. The alias map stays on your device, where KubeMask restores the original names."></a>
+</p>
+
+*The diagram shortens the aliases for readability. KubeMask generates fresh aliases on each run.*
+
+With `--send`, you can review the fixed question, the comparison and both fictional examples before confirming. The provider can still see how the Service and Pod relate. The original YAML and alias map stay on your machine.
+
+KubeMask restores recognized names and label values in the reply locally. **Treat the decoded answer as sensitive.** Use `--masked` if you plan to share it. [Read the privacy limits](SECURITY.md#before-sharing).
 
 ## Install with Homebrew
 
-Install from [wonderg/tap](https://github.com/wonderg/homebrew-tap) on macOS or Linux, on ARM64 or x86-64. The formula includes the fictional example, so you can try KubeMask without a checkout.
+Install from [wonderg/tap](https://github.com/wonderg/homebrew-tap) on macOS or Linux, on ARM64 or x86-64. The formula includes a sample, so you can try KubeMask without a checkout. To follow the diagram, save [the payments example](examples/input.yaml) and pass its path to `kubemask ask`.
 
 ```sh
 brew install wonderg/tap/kubemask
@@ -67,10 +85,10 @@ go build -o kubemask ./cmd/kubemask
 The offline answer uses the names from the [fictional input](examples/input.yaml).
 
 ```text
-Service checkout in storefront selects no supplied Pods. Pod basket-worker has tier=worker, but the selector requires tier=api. The control changes only this Pod label.
+Service payments-api in checkout-prod selects no supplied Pods. Pod payments-v2-7d9c6f84b5-k8m2p has release=payments-v2, but the selector requires release=payments-v1. The control changes only this Pod label.
 ```
 
-The other Pod has the right labels, but lives in another namespace. Replacing both `api` and `worker` with the same placeholder would hide the mismatch. KubeMask gives them different aliases.
+The other Pod still runs the old release in a different namespace. The Service can only select Pods in its own namespace.
 
 ```sh
 ./kubemask reproduce examples/input.yaml --out review
@@ -92,8 +110,8 @@ Pass a single rendered multi-document YAML file or `-` for stdin. Without `--out
 
 ```sh
 ./kubemask reproduce examples/input.yaml \
-  --service storefront/checkout \
-  --pod storefront/basket-worker
+  --service checkout-prod/payments-api \
+  --pod checkout-prod/payments-v2-7d9c6f84b5-k8m2p
 ```
 
 Omit the name flags when the selection is unambiguous. Names in command arguments can appear in shell history. Use `ask --masked` to keep aliases in terminal output.

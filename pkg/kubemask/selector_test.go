@@ -41,13 +41,13 @@ func TestValidNamesAndKeys(t *testing.T) {
 func TestStrictYAMLBoundaries(t *testing.T) {
 	in := sample(t)
 	for _, value := range []string{"!!str worker", "!custom worker", "&id worker", "[worker]", "{role: worker}", "true", "0x20", "off"} {
-		bad := strings.Replace(in, "tier: worker", "tier: "+value, 1)
+		bad := strings.Replace(in, "release: payments-v2", "release: "+value, 1)
 		if _, err := Reproduce(strings.NewReader(bad), Options{}); err == nil {
 			t.Errorf("accepted %q", value)
 		}
 	}
 	for _, value := range []string{`"on"`, `'true'`, `"123"`} {
-		good := strings.Replace(in, "tier: worker", "tier: "+value, 1)
+		good := strings.Replace(in, "release: payments-v2", "release: "+value, 1)
 		if _, err := Reproduce(strings.NewReader(good), Options{}); err != nil {
 			t.Errorf("%q: %v", value, err)
 		}

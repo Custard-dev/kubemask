@@ -62,7 +62,7 @@ printf '%s\n' "$@" > "$HOME/argv"
 			if !strings.Contains(prompt, body) || !strings.Contains(body, "Control snapshot:") {
 				t.Fatal("preview was not the supplied prompt")
 			}
-			if !strings.Contains(out, "Compare checkout with basket-worker.") {
+			if !strings.Contains(out, "Compare payments-api with payments-v2-7d9c6f84b5-k8m2p.") {
 				t.Fatal(out)
 			}
 			argv := read("argv")

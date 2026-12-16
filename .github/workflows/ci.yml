@@ -60,7 +60,7 @@ jobs:
         run: |
           go build -trimpath -o "$RUNNER_TEMP/kubemask" ./cmd/kubemask
           "$RUNNER_TEMP/kubemask" reproduce examples/input.yaml --out "$RUNNER_TEMP/fixture"
-          "$RUNNER_TEMP/kubemask" ask examples/input.yaml | grep -F 'tier=worker'
+          "$RUNNER_TEMP/kubemask" ask examples/input.yaml | grep -F 'release=payments-v2'
           "$RUNNER_TEMP/kubemask" ask examples/input.yaml --provider openai --model example | grep -F 'Nothing sent'
       - name: Build, inventory and scan each platform
         run: |

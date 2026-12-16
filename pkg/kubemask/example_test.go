@@ -27,12 +27,12 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, marker := range []string{"checkout", "storefront", "basket", "worker", "tier", "sandbox", "demo-team", "registry.", "demo-customer", "EXAMPLE_CUSTOMER", "8443", "9443", "synthetic-private-marker", "hidden", "Fictional input", "region"} {
+	for _, marker := range []string{"payments-api", "checkout-prod", "payments", "7d9c6f84b5", "release", "sandbox", "demo-team", "registry.", "demo-customer", "EXAMPLE_CUSTOMER", "8443", "9443", "synthetic-private-marker", "hidden", "Fictional input", "region"} {
 		if strings.Contains(string(public)+x.Explanation(), marker) {
 			t.Errorf("original marker %q present", marker)
 		}
 	}
-	want := "Service checkout in storefront selects no supplied Pods. Pod basket-worker has tier=worker, but the selector requires tier=api. The control changes only this Pod label."
+	want := "Service payments-api in checkout-prod selects no supplied Pods. Pod payments-v2-7d9c6f84b5-k8m2p has release=payments-v2, but the selector requires release=payments-v1. The control changes only this Pod label."
 	if got := x.Decode(x.Explanation()); got != want {
 		t.Fatalf("decoded %q", got)
 	}
@@ -75,26 +75,26 @@ func TestSelectionBoundaries(t *testing.T) {
 		name, in string
 		opts     Options
 	}{
-		{"matching", change("tier: worker", "tier: api"), Options{}},
-		{"another match even with explicit pod", change("namespace: sandbox", "namespace: storefront"), Options{Pod: "storefront/basket-worker"}},
-		{"two differences", change("app: basket", "app: fruit"), Options{}},
-		{"key missing", change("tier: worker", "layer: worker"), Options{}},
-		{"missing is not empty", strings.ReplaceAll(change("tier: worker", "layer: worker"), "tier: api", "tier: \"\""), Options{}},
-		{"namespace mismatch", change("namespace: storefront", "namespace: other"), Options{Pod: "storefront/basket-worker"}},
-		{"namespace absent", change("namespace: storefront", ""), Options{}},
+		{"matching", change("release: payments-v2", "release: payments-v1"), Options{}},
+		{"another match even with explicit pod", change("namespace: sandbox", "namespace: checkout-prod"), Options{Pod: "checkout-prod/payments-v2-7d9c6f84b5-k8m2p"}},
+		{"two differences", change("app: payments", "app: fruit"), Options{}},
+		{"key missing", change("release: payments-v2", "layer: payments-v2"), Options{}},
+		{"missing is not empty", strings.ReplaceAll(change("release: payments-v2", "layer: payments-v2"), "release: payments-v1", "release: \"\""), Options{}},
+		{"namespace mismatch", change("namespace: checkout-prod", "namespace: other"), Options{Pod: "checkout-prod/payments-v2-7d9c6f84b5-k8m2p"}},
+		{"namespace absent", change("namespace: checkout-prod", ""), Options{}},
 		{"no selector", change("selector:", "somethingElse:"), Options{}},
-		{"empty selector", change("selector:\n    app: basket\n    tier: api", "selector: {}"), Options{}},
+		{"empty selector", change("selector:\n    app: payments\n    release: payments-v1", "selector: {}"), Options{}},
 		{"external name", change("selector:", "type: ExternalName\n  selector:"), Options{}},
-		{"ambiguous", change("namespace: sandbox", "namespace: storefront") + "\n---\n" + strings.Replace(strings.Split(data, "---")[1], "basket-worker", "candidate", 1), Options{}},
+		{"ambiguous", change("namespace: sandbox", "namespace: checkout-prod") + "\n---\n" + strings.Replace(strings.Split(data, "---")[1], "payments-v2-7d9c6f84b5-k8m2p", "candidate", 1), Options{}},
 		{"duplicate identity", data + "\n---\n" + data, Options{}},
-		{"duplicate YAML key", change("tier: worker", "tier: worker\n    tier: other"), Options{}},
-		{"anchor", change("tier: worker", "tier: &id worker"), Options{}},
-		{"boolean", change("tier: worker", "tier: on"), Options{}},
-		{"number", change("tier: worker", "tier: 123"), Options{}},
-		{"invalid value", change("tier: worker", "tier: private /data"), Options{}},
+		{"duplicate YAML key", change("release: payments-v2", "release: payments-v2\n    release: other"), Options{}},
+		{"anchor", change("release: payments-v2", "release: &id payments-v2"), Options{}},
+		{"boolean", change("release: payments-v2", "release: on"), Options{}},
+		{"number", change("release: payments-v2", "release: 123"), Options{}},
+		{"invalid value", change("release: payments-v2", "release: private /data"), Options{}},
 		{"invalid service", data, Options{Service: "wrong/name"}},
 		{"bad yaml", "private-marker: [", Options{}},
-		{"unrendered", change("tier: worker", "tier: {{.Values.tier}}"), Options{}},
+		{"unrendered", change("release: payments-v2", "release: {{.Values.release}}"), Options{}},
 		{"too large", strings.Repeat("x", maxInput+1), Options{}},
 		{"too many documents", strings.Repeat("---\n", maxObjects+2), Options{}},
 	} {
@@ -103,7 +103,7 @@ func TestSelectionBoundaries(t *testing.T) {
 			if err == nil || x.Mismatch != "" || x.Control != "" {
 				t.Fatal("expected rejection")
 			}
-			for _, s := range []string{"storefront", "basket", "private-marker", "/data"} {
+			for _, s := range []string{"checkout-prod", "payments", "private-marker", "/data"} {
 				if strings.Contains(err.Error(), s) {
 					t.Fatalf("private value in error: %v", err)
 				}
@@ -114,13 +114,13 @@ func TestSelectionBoundaries(t *testing.T) {
 
 func TestExplicitCandidateAndEmptyString(t *testing.T) {
 	data := sample(t)
-	extra := strings.Replace(strings.Split(data, "---")[1], "basket-worker", "another", 1)
-	data = strings.Replace(data+"\n---\n"+extra, "tier: worker", `tier: ""`, 1)
+	extra := strings.Replace(strings.Split(data, "---")[1], "payments-v2-7d9c6f84b5-k8m2p", "another", 1)
+	data = strings.Replace(data+"\n---\n"+extra, "release: payments-v2", `release: ""`, 1)
 	if _, err := Reproduce(strings.NewReader(data), Options{}); err == nil {
 		t.Fatal("ambiguous Pods")
 	}
-	x, err := Reproduce(strings.NewReader(data), Options{Service: "storefront/checkout", Pod: "storefront/basket-worker"})
-	if err != nil || !strings.Contains(x.Decode(x.Explanation()), `tier="",`) {
+	x, err := Reproduce(strings.NewReader(data), Options{Service: "checkout-prod/payments-api", Pod: "checkout-prod/payments-v2-7d9c6f84b5-k8m2p"})
+	if err != nil || !strings.Contains(x.Decode(x.Explanation()), `release="",`) {
 		t.Fatal(err)
 	}
 }

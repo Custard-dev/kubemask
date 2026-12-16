@@ -31,7 +31,7 @@ func execute(env environment, stdin string, args ...string) (string, string, err
 
 func checkPrivate(t *testing.T, data string) {
 	t.Helper()
-	for _, s := range []string{"checkout", "basket", "storefront", "tier:", "sandbox", "worker", "EXAMPLE_CUSTOMER", "demo-customer", "registry.", "8443", "9443", "test-secret"} {
+	for _, s := range []string{"payments-api", "payments", "checkout-prod", "release:", "sandbox", "7d9c6f84b5", "EXAMPLE_CUSTOMER", "demo-customer", "registry.", "8443", "9443", "test-secret"} {
 		if strings.Contains(data, s) {
 			t.Fatalf("private marker %q present", s)
 		}
@@ -54,8 +54,8 @@ func TestOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := execute(environment{}, string(data), "ask", "-", "--service", "storefront/checkout", "--pod", "storefront/basket-worker")
-	if err != nil || !strings.Contains(out, "tier=worker") {
+	out, _, err := execute(environment{}, string(data), "ask", "-", "--service", "checkout-prod/payments-api", "--pod", "checkout-prod/payments-v2-7d9c6f84b5-k8m2p")
+	if err != nil || !strings.Contains(out, "release=payments-v2") {
 		t.Fatal(err, out)
 	}
 }
@@ -115,7 +115,7 @@ func TestSendShowsExactBodyAndDecodesLocally(t *testing.T) {
 		t.Fatalf("preview mismatch: %v", err)
 	}
 	checkPrivate(t, preview)
-	if !strings.Contains(out, "Compare checkout to basket-worker. Leave service-unknown.") || !strings.Contains(out, "unverified") {
+	if !strings.Contains(out, "Compare payments-api to payments-v2-7d9c6f84b5-k8m2p. Leave service-unknown.") || !strings.Contains(out, "unverified") {
 		t.Fatal(out)
 	}
 	out, _, err = execute(env, "", append(args, "--yes", "--masked")...)

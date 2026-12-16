@@ -1,15 +1,15 @@
-# Fictional input. This comment should stay out of both examples.
+# Fictional input. The Service still selects the release from before the rollout.
 apiVersion: v1
 kind: Service
 metadata:
-  name: checkout
-  namespace: storefront
+  name: payments-api
+  namespace: checkout-prod
   annotations:
     example.org/contact: demo-team@example.invalid
 spec:
   selector:
-    app: basket
-    tier: api
+    app: payments
+    release: payments-v1
   ports:
     - port: 8443
       targetPort: 9443
@@ -17,16 +17,16 @@ spec:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: basket-worker
-  namespace: storefront
+  name: payments-v2-7d9c6f84b5-k8m2p
+  namespace: checkout-prod
   labels:
-    app: basket
-    tier: worker
+    app: payments
+    release: payments-v2
     region: north
 spec:
   containers:
-    - name: cart
-      image: registry.example.invalid/basket:v5
+    - name: payments-api
+      image: registry.example.invalid/payments/api:2.0.0
       env:
         - name: EXAMPLE_CUSTOMER
           value: demo-customer-123
@@ -35,12 +35,12 @@ spec:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: basket-api
+  name: payments-v1-65b87c8d64-h9zq4
   namespace: sandbox
   labels:
-    app: basket
-    tier: api
+    app: payments
+    release: payments-v1
 spec:
   containers:
-    - name: cart
-      image: registry.example.invalid/basket:v5
+    - name: payments-api
+      image: registry.example.invalid/payments/api:1.9.4
