@@ -15,7 +15,7 @@ for os in darwin linux; do
     echo "Building $os/$arch"
     GOOS="$os" GOARCH="$arch" go build -buildvcs=true -trimpath -ldflags='-s -w' -o "$work/kubemask" ./cmd/kubemask
     tar -czf "$dest/$name.tar.gz" -C "$work" kubemask -C "$PWD" \
-      LICENSE README.md SECURITY.md CONTRIBUTING.md examples/input.yaml examples/list.yaml \
+      LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md examples/input.yaml examples/list.yaml \
       assets/kubemask.svg assets/kubemask.png assets/flow.svg assets/flow.png
     mv "$work/kubemask" "$dest/bin/$name"
   done

@@ -1,0 +1,48 @@
+# KubeMask changelog
+
+[Download a release](https://github.com/wonderg/kubemask/releases) · [Verify a download](SECURITY.md#verify-a-release)
+
+## [Unreleased](https://github.com/wonderg/kubemask/compare/v0.5.0...main)
+
+### Added
+
+- Release archives now include this changelog alongside the README.
+
+### Changed
+
+- Contributors can now use Go’s standard library to verify dependency sources, check release archives, generate the CycloneDX inventory and report test coverage on changed lines. [#9](https://github.com/wonderg/kubemask/pull/9)
+
+## [v0.5.0](https://github.com/wonderg/kubemask/releases/tag/v0.5.0) — 2026-12-16
+
+### Added
+
+- Use `kubemask inspect --diagnose` to investigate unhealthy Pods that a Service selects. The report separates current failures from previous restarts and shows readiness, waiting and termination reasons for regular and init containers.
+- Add `--eks` to a live inspection to check an Amazon EKS cluster and its managed add-ons. Use `--eks-nodegroups` for related managed node groups. These read-only checks require an explicit AWS profile, Region and cluster. [#8](https://github.com/wonderg/kubemask/pull/8)
+
+## [v0.4.0](https://github.com/wonderg/kubemask/releases/tag/v0.4.0) — 2026-12-16
+
+### Added
+
+- Use `kubemask inspect --live --events` to count related Kubernetes Warning Events by reason. The report distinguishes a successful read with no warnings from unavailable evidence. Event collection is opt-in. [#6](https://github.com/wonderg/kubemask/pull/6)
+- The [read-only access guide](https://github.com/wonderg/kubemask/blob/v0.4.0/README.md#optional-read-only-collection) documents which resources each live inspection reads and which namespace permissions it needs. [#5](https://github.com/wonderg/kubemask/pull/5)
+
+## [v0.3.0](https://github.com/wonderg/kubemask/releases/tag/v0.3.0) — 2026-12-16
+
+### Added
+
+- Inspect a Service against supplied objects or collect a read-only snapshot with `--live`. Reports can include workload templates and EndpointSlices. Use `--output json` for automation and `--fail-on-zero` to fail a job when no supplied Pod matches. [#2](https://github.com/wonderg/kubemask/pull/2)
+- Reproduce missing label keys with `--include-missing` or allow several changes on a specific Pod with `--max-changes`. The default remains one differing value. [#4](https://github.com/wonderg/kubemask/pull/4)
+
+## [v0.2.0](https://github.com/wonderg/kubemask/releases/tag/v0.2.0) — 2026-12-16
+
+### Security
+
+- Release builds verify pinned Go dependencies against signed upstream commits and Go checksums. Downloads include a CycloneDX dependency inventory and signed build provenance for the archives, binaries, checksum list and inventory.
+
+## [v0.1.0](https://github.com/wonderg/kubemask/releases/tag/v0.1.0) — 2026-12-16
+
+### Added
+
+- Use `kubemask reproduce` to build two fictional Kubernetes examples locally. One preserves a Service selector mismatch. The other verifies that changing one Pod label produces a match.
+- Use `kubemask ask` for an offline explanation or preview a provider request before sending. KubeMask can restore recognized aliases locally or keep them masked with `--masked`.
+- Install the CLI with Homebrew or use the [Go library](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask) directly.

@@ -2,6 +2,12 @@
 
 Use invented resource names and values in examples, tests and bug reports. Please include the CLI command, expected result and observed result. Avoid uploading real manifests or decoded output.
 
+## Changelog
+
+When a change affects users or contributors, add a short entry under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) in the same PR. Explain what changed and any action needed to upgrade. Use the existing categories and link the relevant issue or PR when available. Skip internal changes that leave behavior and workflows unchanged.
+
+Coding agents should follow [AGENTS.md](https://github.com/wonderg/kubemask/blob/main/AGENTS.md) for entry and release instructions.
+
 ## Local checks
 
 ```sh

@@ -284,4 +284,4 @@ fmt.Println(pair.Decode(pair.Explanation()))
 
 To install just the CLI, run `go install github.com/wonderg/kubemask/cmd/kubemask@latest`.
 
-[Contributing](CONTRIBUTING.md) · [Privacy and security](SECURITY.md) · [Apache 2.0](LICENSE)
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Privacy and security](SECURITY.md) · [Apache 2.0](LICENSE)
