@@ -18,7 +18,7 @@ const maxLabels = 128
 
 var (
 	errInput    = errors.New("invalid or ambiguous YAML: use rendered manifests with plain string fields, unique keys and no aliases")
-	errIdentity = errors.New("Services and Pods need a valid name and explicit namespace")
+	errIdentity = errors.New("each Service and Pod needs a valid name and explicit namespace")
 	errLabels   = errors.New("invalid Kubernetes labels or selector: quote boolean and numeric strings")
 	errSelector = errors.New("expected a Service with a nonempty selector, excluding ExternalName")
 )
@@ -242,7 +242,7 @@ func (s *snapshot) selectPair(o Options) (difference, error) {
 		// Even when a specific Pod is named, any matching Pod in the
 		// namespace disproves the zero-match condition.
 		if matches(svc.fields, pod.fields) {
-			return difference{}, errors.New("Service already matches a supplied Pod in its namespace")
+			return difference{}, errors.New("the Service already matches a supplied Pod in its namespace")
 		}
 		if o.Pod != "" && id != o.Pod {
 			continue

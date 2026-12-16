@@ -38,9 +38,29 @@ func checkPrivate(t *testing.T, data string) {
 	}
 }
 
+func TestProviderPreviewsArePrivate(t *testing.T) {
+	// Catch accidental client launches without using the developer's installed CLIs.
+	t.Setenv("PATH", t.TempDir())
+	for _, name := range []string{"openai", "anthropic", "gemini", "ollama", "claude", "codex"} {
+		t.Run(name, func(t *testing.T) {
+			env := environment{
+				getenv: func(string) string { t.Fatal("preview read a credential"); return "" },
+				transport: roundTrip(func(*http.Request) (*http.Response, error) {
+					t.Fatal("preview attempted a network request")
+					return nil, nil
+				}),
+			}
+			out, diagnostics, err := execute(env, "", "ask", sample, "--provider", name, "--model", "example")
+			if err != nil || !strings.Contains(out, "Nothing sent") || !strings.Contains(out, "service-") {
+				t.Fatal("missing offline preview", err)
+			}
+			checkPrivate(t, out+diagnostics)
+		})
+	}
+}
+
 func TestOffline(t *testing.T) {
 	for _, args := range [][]string{
-		{"ask", sample, "--provider", "openai", "--model", "example"},
 		{"ask", sample, "--masked"},
 		{"reproduce", "-f", sample},
 	} {

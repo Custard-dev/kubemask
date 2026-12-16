@@ -77,7 +77,8 @@ func newCommand(env environment) *cobra.Command {
 			if err != nil {
 				return errors.New("cannot open manifest")
 			}
-			defer f.Close()
+			// Read-only input. Reproduce reports read failures before we send anything.
+			defer func() { _ = f.Close() }()
 			input = f
 		}
 		x, err := kubemask.Reproduce(input, opts)

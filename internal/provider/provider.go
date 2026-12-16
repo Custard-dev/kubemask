@@ -31,8 +31,10 @@ type Request struct {
 	body                       []byte
 }
 
+// Preview returns the destination and request body without authentication headers.
 func (r Request) Preview() string { return r.endpoint + "\n" + string(r.body) }
 
+// Prepare builds a previewable request without reading credentials or starting a client.
 func Prepare(name, model string, example kubemask.Example) (Request, error) {
 	local := name == "codex" || name == "claude"
 	if (!local || model != "") && !modelID.MatchString(model) {
@@ -109,7 +111,8 @@ func (r Request) Send(ctx context.Context, getenv func(string) string, transport
 		}
 		return "", errors.New("provider request failed: check connectivity and provider availability")
 	}
-	defer res.Body.Close()
+	// Report read errors below. Closing the response only releases transport resources.
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("provider returned HTTP %d", res.StatusCode)
 	}

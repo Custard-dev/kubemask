@@ -76,7 +76,7 @@ func (w *limitedOutput) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
-func (c localCLI) run(parent context.Context, prompt []byte) (string, error) {
+func (c localCLI) run(parent context.Context, prompt []byte) (answer string, err error) {
 	path, err := exec.LookPath(c.program)
 	if err != nil || !filepath.IsAbs(path) {
 		return "", fmt.Errorf("install %s on PATH and sign in with %s", c.program, c.login)
@@ -85,7 +85,13 @@ func (c localCLI) run(parent context.Context, prompt []byte) (string, error) {
 	if err != nil {
 		return "", errors.New("cannot create temporary CLI directory")
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		if os.RemoveAll(dir) != nil {
+			// Never include the private temporary path or client output in a diagnostic.
+			answer = ""
+			err = errors.Join(err, errors.New("cannot remove temporary CLI directory"))
+		}
+	}()
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
 	var out limitedOutput
