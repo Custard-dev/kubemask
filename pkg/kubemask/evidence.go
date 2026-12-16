@@ -6,6 +6,7 @@ import (
 	"github.com/wonderg/kubemask/internal/kube"
 )
 
+// Templates summarizes matching workload templates and their desired replica counts.
 type Templates struct {
 	Status          string `json:"status"`
 	Examined        int    `json:"examined"`
@@ -19,6 +20,8 @@ type Templates struct {
 	UnknownReplicas int    `json:"unknownReplicas"`
 	AllScaledToZero bool   `json:"allScaledToZero"`
 }
+
+// Slices summarizes the observed EndpointSlices for a Service.
 type Slices struct {
 	Status          string `json:"status"`
 	PublishNotReady bool   `json:"publishNotReadyAddresses"`
@@ -32,6 +35,8 @@ type Slices struct {
 	Terminating     int    `json:"terminating"`
 	SelectedTargets int    `json:"distinctSelectedPodUIDs"`
 }
+
+// NamedPort reports resolution of a named target port by Service port index.
 type NamedPort struct {
 	Protocol   string `json:"protocol"`
 	Index      int    `json:"servicePortIndex"`

@@ -99,7 +99,7 @@ func TestProviderErrorHandling(t *testing.T) {
 		{200, `{"error":"private-marker"}`}, {200, "private-marker"}, {200, "{}"},
 	} {
 		calls := 0
-		text, err := r.Send(context.Background(), nil, roundTrip(func(req *http.Request) (*http.Response, error) {
+		text, err := r.Send(context.Background(), nil, roundTrip(func(*http.Request) (*http.Response, error) {
 			calls++
 			res := httpReply(tc.status, tc.body)
 			res.Header.Set("Location", "https://example.invalid/")

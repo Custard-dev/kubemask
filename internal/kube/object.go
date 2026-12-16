@@ -2,6 +2,7 @@
 // for local analysis. Never serialize these types to a report or provider.
 package kube
 
+// Object contains the fields needed for local analysis of one Kubernetes resource.
 type Object struct {
 	APIVersion  string     `json:"apiVersion"`
 	Kind        string     `json:"kind"`
@@ -13,6 +14,7 @@ type Object struct {
 	Ports       []Port     `json:"ports,omitempty"`
 }
 
+// Metadata identifies an object and its labels and ownership within the input.
 type Metadata struct {
 	Namespace         string            `json:"namespace,omitempty"`
 	Name              string            `json:"name,omitempty"`
@@ -21,10 +23,14 @@ type Metadata struct {
 	DeletionTimestamp string            `json:"deletionTimestamp,omitempty"`
 	Owners            []Owner           `json:"ownerReferences,omitempty"`
 }
+
+// Owner links a dependent resource to its controller by UID.
 type Owner struct {
 	Controller bool   `json:"controller,omitempty"`
 	UID        string `json:"uid,omitempty"`
 }
+
+// Spec holds selector, port and workload fields used by the inspector.
 type Spec struct {
 	Type       string         `json:"type,omitempty"`
 	Selector   map[string]any `json:"selector,omitempty"`
@@ -37,19 +43,27 @@ type Spec struct {
 		Metadata Metadata `json:"metadata,omitzero"`
 	} `json:"template,omitzero"`
 }
+
+// Status captures Pod health and the desired size of a DaemonSet.
 type Status struct {
 	Phase      string      `json:"phase,omitempty"`
 	Conditions []Condition `json:"conditions,omitempty"`
 	Desired    *int        `json:"desiredNumberScheduled,omitempty"`
 }
+
+// Condition represents one named Kubernetes status condition.
 type Condition struct {
 	Type   string `json:"type"`
 	Status string `json:"status"`
 }
+
+// Container retains ports and the restart policy used to identify sidecars.
 type Container struct {
 	Restart string `json:"restartPolicy,omitempty"`
 	Ports   []Port `json:"ports,omitempty"`
 }
+
+// Port represents a Service, container or EndpointSlice port.
 type Port struct {
 	Name          string `json:"name,omitempty"`
 	Protocol      string `json:"protocol,omitempty"`
@@ -57,6 +71,8 @@ type Port struct {
 	Number        *int   `json:"port,omitempty"`
 	ContainerPort int    `json:"containerPort,omitempty"`
 }
+
+// Endpoint retains readiness signals and the target reference without addresses.
 type Endpoint struct {
 	Conditions struct {
 		Ready       *bool `json:"ready,omitempty"`

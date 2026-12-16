@@ -74,11 +74,11 @@ func newCommand(env environment) *cobra.Command {
 		if file == "-" && send && !yes {
 			return errors.New("interactive confirmation needs a manifest file, or use --send --yes with stdin")
 		}
-		input, close, err := openInput(file, cmd.InOrStdin())
+		input, closeInput, err := openInput(file, cmd.InOrStdin())
 		if err != nil {
 			return err
 		}
-		defer close()
+		defer closeInput()
 		x, err := kubemask.ReproduceWith(input, opts, changes)
 		if err != nil {
 			return err

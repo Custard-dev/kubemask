@@ -74,11 +74,11 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			in, close, err := openInput(filename, cmd.InOrStdin())
+			in, closeInput, err := openInput(filename, cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-			defer close()
+			defer closeInput()
 			report.Report, err = kubemask.Inspect(in, opts.Service)
 			if err != nil {
 				return err
@@ -122,7 +122,8 @@ func openInput(file string, stdin io.Reader) (io.Reader, func(), error) {
 	if err != nil {
 		return nil, nil, errors.New("cannot open manifest")
 	}
-	return f, func() { f.Close() }, nil
+	// Read-only input. The manifest reader reports any read failure.
+	return f, func() { _ = f.Close() }, nil
 }
 
 // Timestamps and comparison metadata apply only to live reads. Compare

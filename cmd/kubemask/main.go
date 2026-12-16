@@ -1,3 +1,4 @@
+// Command kubemask builds fictional examples of Kubernetes selector mismatches.
 package main
 
 import (

@@ -12,6 +12,7 @@ jobs:
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,6 +20,33 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GOWORK: "off"
+      GOFLAGS: -mod=readonly
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install checksum-pinned linters
+        run: scripts/install-ci-linters.sh
+      - name: Check workflow and shell scripts
+        run: |
+          actionlint
+          shellcheck scripts/*.sh
+          zizmor --offline --format github .github/workflows
+      - name: Check Python verification scripts
+        run: ruff check --isolated --no-cache --select E4,E7,E9,F,B --output-format=github scripts
+      - name: Check Go code and tests
+        run: golangci-lint run ./...
 
   test:
     runs-on: ubuntu-latest
@@ -32,17 +60,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A pull_request checkout is the merge commit. Its first parent is the base.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
+      - name: Test build and coverage scripts
+        run: python3 -B -m unittest discover -s scripts -v
       - name: Verify upstream signatures and source files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 -B -m unittest discover -s scripts -v
-          python3 -B scripts/verify_sources.py
+        run: python3 -B scripts/verify_sources.py
       - name: Check formatting and module integrity
         run: |
           test -z "$(gofmt -l cmd internal pkg)"
@@ -51,7 +81,17 @@ jobs:
           go mod tidy -diff
           git diff --exit-code -- go.mod go.sum
       - run: go vet ./...
-      - run: go test -race -cover ./...
+      - name: Run race and privacy tests with coverage
+        run: |
+          go test -race -coverprofile="$RUNNER_TEMP/coverage.out" ./...
+          go tool cover -func="$RUNNER_TEMP/coverage.out" | tail -1 >> "$GITHUB_STEP_SUMMARY"
+      - name: Highlight changed Go blocks that tests missed
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B scripts/coverage_review.py "$RUNNER_TEMP/coverage.out" "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fuzz selector inputs
+        run: go test -run='^$' -fuzz='^FuzzReproduce$' -fuzztime=15s -parallel=2 ./pkg/kubemask
       - name: Check source for known vulnerabilities
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
@@ -83,14 +123,14 @@ jobs:
           retention-days: 7
 
   release:
-    needs: test
+    needs: [test, lint]
     if: github.repository == 'wonderg/kubemask' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: write # Publish the tagged release.
+      id-token: write # Request a short-lived signing identity.
+      attestations: write # Record provenance for the verified artifacts.
     steps:
       # No source checkout and no execution of code from the build job.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -126,4 +166,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "KubeMask $GITHUB_REF_NAME" --generate-notes \
             --notes "Includes verified Go dependencies, a CycloneDX inventory and signed build provenance. See SECURITY.md for verification instructions." \
-            *.tar.gz sbom.cdx.json checksums.txt provenance.jsonl
+            ./*.tar.gz sbom.cdx.json checksums.txt provenance.jsonl

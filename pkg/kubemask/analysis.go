@@ -22,6 +22,7 @@ type Report struct {
 	NamedPorts     []NamedPort `json:"namedPorts"`
 }
 
+// Selection counts examined Pods, selector matches and their readiness states.
 type Selection struct {
 	Status       string `json:"status"`
 	PodsExamined int    `json:"podsExamined"`
@@ -31,6 +32,8 @@ type Selection struct {
 	Unknown      int    `json:"unknownReadiness"`
 	Inactive     int    `json:"inactive"`
 }
+
+// Candidates summarizes how close the supplied Pods are to matching a selector.
 type Candidates struct {
 	OneValue      int     `json:"oneValue"`
 	OneMissingKey int     `json:"oneMissingKey"`
@@ -40,6 +43,8 @@ type Candidates struct {
 	NearestGroups int     `json:"nearestGroups"`
 	Groups        []Group `json:"groups"`
 }
+
+// Group counts Pods with the same numbers of missing and differing selector values.
 type Group struct {
 	Missing     int `json:"missingKeys"`
 	Different   int `json:"differentValues"`
@@ -117,7 +122,7 @@ func (a analysis) choose(pod string, policy Changes) (difference, error) {
 		return difference{}, errSelector
 	}
 	if len(a.matching) > 0 {
-		return difference{}, errors.New("Service already matches a supplied Pod in its namespace")
+		return difference{}, errors.New("the Service already matches a supplied Pod in its namespace")
 	}
 	if policy.MaxChanges == 0 {
 		policy.MaxChanges = 1

@@ -72,6 +72,36 @@ func TestCommandFailureIsPrivate(t *testing.T) {
 	}
 }
 
+func TestCLICleanupFailureIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("requires POSIX directory permissions as an unprivileged user")
+	}
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("PATH", dir)
+	// Deny removal of the marker, then restore permissions for test cleanup.
+	t.Cleanup(func() {
+		dirs, _ := filepath.Glob(filepath.Join(dir, "kubemask-*"))
+		for _, path := range dirs {
+			if err := os.Chmod(path, 0700); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	stub := "#!/bin/sh\necho private-output\n: > private-marker\n/bin/chmod 500 .\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Prepare("claude", "", kubemask.Example{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := r.Send(context.Background(), nil, nil)
+	if answer != "" || err == nil || err.Error() != "cannot remove temporary CLI directory" {
+		t.Fatalf("unexpected result on cleanup failure: %q, %v", answer, err)
+	}
+}
+
 func TestLimitOutput(t *testing.T) {
 	var dst limitedOutput
 	if _, err := dst.Write([]byte("text")); err != nil {
