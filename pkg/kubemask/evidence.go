@@ -33,11 +33,12 @@ type Slices struct {
 	SelectedTargets int    `json:"distinctSelectedPodUIDs"`
 }
 type NamedPort struct {
-	Index      int `json:"servicePortIndex"`
-	Resolved   int `json:"resolvedPods"`
-	Missing    int `json:"missingPods"`
-	Unknown    int `json:"unknownPods"`
-	SlicePorts int `json:"matchingSlicePorts"`
+	Protocol   string `json:"protocol"`
+	Index      int    `json:"servicePortIndex"`
+	Resolved   int    `json:"resolvedPods"`
+	Missing    int    `json:"missingPods"`
+	Unknown    int    `json:"unknownPods"`
+	SlicePorts int    `json:"matchingSlicePorts"`
 }
 
 func controller(o kube.Object) string {
@@ -92,6 +93,7 @@ func (s *Selection) observe(p kube.Object) {
 			case "True":
 				s.Ready++
 			case "False":
+				s.Unready++
 			default:
 				s.Unknown++
 			}
@@ -193,7 +195,7 @@ func (s *snapshot) evidence(r *Report, a analysis) {
 		if !ok || name == "" {
 			continue
 		}
-		result := NamedPort{Index: i}
+		result := NamedPort{Index: i, Protocol: protocol(sp)}
 		numbers := map[int]bool{}
 		for _, pod := range a.matching {
 			spec := s.objects["Pod/"+pod.id()].Spec

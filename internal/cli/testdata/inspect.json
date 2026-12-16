@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "v1alpha1",
+  "scope": "supplied_objects",
+  "selection": {
+    "status": "zero_matches",
+    "podsExamined": 2,
+    "matched": 0,
+    "activeReady": 0,
+    "activeUnready": 0,
+    "unknownReadiness": 0,
+    "inactive": 0
+  },
+  "candidates": {
+    "oneValue": 1,
+    "oneMissingKey": 1,
+    "multipleDifferences": 0,
+    "nearestDistance": 1,
+    "nearestPods": 2,
+    "nearestGroups": 2,
+    "groups": [
+      {
+        "missingKeys": 1,
+        "differentValues": 0,
+        "pods": 1,
+        "knownControllers": 0,
+        "podsWithoutResolvedController": 1
+      },
+      {
+        "missingKeys": 0,
+        "differentValues": 1,
+        "pods": 1,
+        "knownControllers": 0,
+        "podsWithoutResolvedController": 1
+      }
+    ]
+  },
+  "reproduction": "available",
+  "templates": {
+    "status": "observed",
+    "examined": 1,
+    "matching": 1,
+    "deployments": 1,
+    "statefulSets": 0,
+    "daemonSets": 0,
+    "scaledToZero": 1,
+    "knownDesiredReplicas": 0,
+    "unknownReplicas": 0,
+    "allScaledToZero": true
+  },
+  "endpointSlices": {
+    "status": "empty",
+    "publishNotReadyAddresses": false,
+    "slices": 1,
+    "ipv4Slices": 1,
+    "ipv6Slices": 0,
+    "ready": 0,
+    "unready": 0,
+    "unknown": 0,
+    "serving": 0,
+    "terminating": 0,
+    "distinctSelectedPodUIDs": 0
+  },
+  "namedPorts": [
+    {
+      "protocol": "TCP",
+      "servicePortIndex": 0,
+      "resolvedPods": 0,
+      "missingPods": 0,
+      "unknownPods": 0,
+      "matchingSlicePorts": 0
+    }
+  ]
+}
