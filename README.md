@@ -1,0 +1,111 @@
+# KubeMask
+
+[![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
+
+**Share a Kubernetes selector bug without sharing the original manifests.**
+
+KubeMask turns a Service and a Pod into two small, fictional YAML examples. The first preserves the selector mismatch. The second changes one Pod label and proves that the Service now matches. You can share the pair with a maintainer or ask an AI provider to explain it. KubeMask restores the original names locally in the answer.
+
+The CLI works offline by default. It never needs a cluster or kubeconfig.
+
+## Try it in a minute
+
+With [Go](https://go.dev/dl/) 1.27.5 or newer, run the following from a terminal.
+
+```sh
+git clone https://github.com/wonderg/kubemask.git
+cd kubemask
+go build -o kubemask ./cmd/kubemask
+./kubemask ask examples/input.yaml
+```
+
+The offline answer uses the names from the [fictional input](examples/input.yaml).
+
+```text
+Service checkout in storefront selects no supplied Pods. Pod basket-worker has tier=worker, but the selector requires tier=api. The control changes only this Pod label.
+```
+
+The other Pod has the right labels, but lives in another namespace. Replacing both `api` and `worker` with the same placeholder would hide the mismatch. KubeMask gives them different aliases.
+
+```sh
+./kubemask reproduce examples/input.yaml --out review
+diff -u review/mismatch.yaml review/control.yaml
+```
+
+The entire change is one label value. Your aliases will be different each run. A normal `diff` exits with status 1 when files differ.
+
+```diff
+-    key-a64f3c7b0091-2: value-a64f3c7b0091-3
++    key-a64f3c7b0091-2: value-a64f3c7b0091-2
+```
+
+Read the files as separate snapshots. Both use a placeholder image for static analysis. **Do not deploy the examples.** Changing the Pod label demonstrates a match. Whether to change your real Service or workload depends on which Pods it should serve.
+
+## Use your own manifests
+
+Pass a single rendered multi-document YAML file or `-` for stdin. Without `--out`, `reproduce` previews both snapshots. The output directory must be new.
+
+```sh
+./kubemask reproduce examples/input.yaml \
+  --service storefront/checkout \
+  --pod storefront/basket-worker
+```
+
+Omit the name flags when the selection is unambiguous. Names in command arguments can appear in shell history. Use `ask --masked` to keep aliases in terminal output.
+
+### Supported case
+
+- A core `v1` Service with a nonempty selector matches zero supplied Pods in its namespace. One candidate Pod has all required keys and exactly one differing value.
+- All Services and Pods need explicit namespaces and names. KubeMask compares the supplied Pods only, even when other kinds such as Deployments are present. It does not evaluate workload templates, readiness, endpoints or network connectivity.
+- Use rendered documents separated by `---`. Split resource lists before use. Anchors, aliases, duplicate keys and explicit YAML tags are rejected. Quote numeric and boolean-like label values.
+- Limits are 4 MiB per input, 1,024 documents and 128 entries per inspected label or selector map. KubeMask stops on ambiguous input or a failed verification.
+
+The CLI builds new objects, then reopens both serialized snapshots and checks the [selector semantics](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors). Original comments, extra resources, images, annotations, ports and environment variables are excluded from the generated YAML. The [privacy guide](SECURITY.md) explains what remains visible.
+
+## Ask a model
+
+First preview the destination and request body. This step makes no network request and reads no API key.
+
+```sh
+./kubemask ask examples/input.yaml --provider ollama --model gemma3:1b
+```
+
+If Ollama is running with that model installed, add `--send`. Review the exact new request and type `yes` to send it.
+
+```sh
+./kubemask ask examples/input.yaml --provider ollama --model gemma3:1b --send
+```
+
+| Provider | API | Credential |
+|---|---|---|
+| `demo` (default) | Offline selector comparison | None |
+| `ollama` | [Chat](https://docs.ollama.com/api/chat) at `127.0.0.1:11434` | None |
+| `openai` | [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) with `store: false` | `OPENAI_API_KEY` |
+| `anthropic` | [Messages](https://platform.claude.com/docs/en/api/messages/create) | `ANTHROPIC_API_KEY` |
+| `gemini` | [Generate content](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) | `GEMINI_API_KEY` |
+
+For cloud providers, set the relevant credential in your environment and supply a model ID available to your account. Normal API charges and provider data policies may apply. The model ID is sent as supplied. Check where your Ollama server processes the selected model.
+
+**What leaves your machine?** The request includes a fixed question, a fictional diagnosis and the two fictional snapshots. KubeMask keeps the mapping in memory for one invocation. It replaces recognized aliases in the response locally, once. The program displays the verified result and the model's unverified commentary separately. Models may change a name, omit it or make an incorrect inference.
+
+For unattended use, `--send --yes` skips confirmation. This is required when sending with stdin as the manifest source. Protect decoded output from shared logs. There is no arbitrary prompt field, persisted session or live cluster access.
+
+## Use the Go library
+
+```go
+import "github.com/wonderg/kubemask/pkg/kubemask"
+
+// input is an io.Reader containing rendered YAML.
+pair, err := kubemask.Reproduce(input, kubemask.Options{})
+if err != nil {
+    return err
+}
+// pair.Mismatch and pair.Control contain the fictional YAML.
+// Decode locally, using the same Example that created the aliases.
+fmt.Println(pair.Decode(pair.Explanation()))
+```
+
+To install just the CLI, run `go install github.com/wonderg/kubemask/cmd/kubemask@latest`.
+
+[Contributing](CONTRIBUTING.md) · [Privacy and security](SECURITY.md) · [Apache 2.0](LICENSE)

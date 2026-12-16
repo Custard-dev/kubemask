@@ -1,0 +1,154 @@
+// Package cli contains KubeMask's command line and I/O boundaries.
+package cli
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/wonderg/kubemask/internal/provider"
+	"github.com/wonderg/kubemask/pkg/kubemask"
+)
+
+type environment struct {
+	getenv    func(string) string
+	transport http.RoundTripper
+}
+
+// New returns the command tree. All subcommands default to offline operation.
+func New() *cobra.Command { return newCommand(environment{getenv: os.Getenv}) }
+
+func newCommand(env environment) *cobra.Command {
+	root := &cobra.Command{
+		Use: "kubemask", Short: "Share a Kubernetes selector mismatch using fictional resources",
+		SilenceUsage: true, SilenceErrors: true,
+	}
+	root.CompletionOptions.DisableDefaultCmd = true
+	var opts kubemask.Options
+	var file string
+	root.PersistentFlags().StringVar(&opts.Service, "service", "", "Service as namespace/name (infer when unique)")
+	root.PersistentFlags().StringVar(&opts.Pod, "pod", "", "Pod as namespace/name (infer when unique)")
+	root.PersistentFlags().StringVarP(&file, "file", "f", "", "rendered multi-document YAML file or - for stdin")
+	var outDir string
+	var name, model string
+	var send, yes, masked bool
+	reproduce := &cobra.Command{
+		Use: "reproduce [FILE]", Short: "Preview verified YAML or write both examples to a new directory",
+		Args: cobra.MaximumNArgs(1),
+	}
+	reproduce.Flags().StringVarP(&outDir, "out", "o", "", "write mismatch.yaml and control.yaml into this new directory")
+	ask := &cobra.Command{
+		Use: "ask [FILE]", Short: "Explain the selector mismatch locally or via an opt-in provider",
+		Args: cobra.MaximumNArgs(1),
+	}
+	ask.Flags().StringVar(&name, "provider", "demo", "demo, openai, anthropic, gemini or ollama")
+	ask.Flags().StringVar(&model, "model", "", "provider model ID (required outside demo mode)")
+	ask.Flags().BoolVar(&send, "send", false, "preview and confirm sending the fictional examples")
+	ask.Flags().BoolVar(&yes, "yes", false, "with --send, skip interactive confirmation")
+	ask.Flags().BoolVar(&masked, "masked", false, "leave fictional names in the answer")
+	run := func(cmd *cobra.Command, args []string) error {
+		if len(args) == 1 {
+			if file != "" {
+				return errors.New("pass a file path or --file, not both")
+			}
+			file = args[0]
+		}
+		if file == "" {
+			return errors.New("provide a YAML file or - for stdin")
+		}
+		if yes && !send {
+			return errors.New("--yes requires --send")
+		}
+		if name == "demo" && (send || model != "") {
+			return errors.New("demo mode uses no provider: omit --send and --model")
+		}
+		if file == "-" && send && !yes {
+			return errors.New("interactive confirmation needs a manifest file, or use --send --yes with stdin")
+		}
+		input := cmd.InOrStdin()
+		if file != "-" {
+			f, err := os.Open(file)
+			if err != nil {
+				return errors.New("cannot open manifest")
+			}
+			defer f.Close()
+			input = f
+		}
+		x, err := kubemask.Reproduce(input, opts)
+		if err != nil {
+			return err
+		}
+		out := cmd.OutOrStdout()
+		if cmd == reproduce {
+			if outDir != "" {
+				if err := save(outDir, x); err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(out, "Saved mismatch.yaml and control.yaml. Review both before sharing.")
+				return err
+			}
+			_, err = fmt.Fprintf(out, "# mismatch.yaml (0 matches)\n%s\n# --- separate file ---\n# control.yaml (1 match)\n%s", x.Mismatch, x.Control)
+			return err
+		}
+		answer := x.Explanation()
+		if name != "demo" {
+			request, err := provider.Prepare(name, model, x)
+			if err != nil {
+				return err
+			}
+			if !send {
+				_, err = fmt.Fprintln(out, "Preview only. Nothing sent.\n"+request.Preview())
+				return err
+			}
+			if !yes {
+				if _, err = fmt.Fprintf(cmd.ErrOrStderr(), "%s\nSend this request? Type yes to proceed: ", request.Preview()); err != nil {
+					return err
+				}
+				line, err := bufio.NewReader(io.LimitReader(cmd.InOrStdin(), 32)).ReadString('\n')
+				if err != nil || strings.TrimSpace(line) != "yes" {
+					return errors.New("cancelled: nothing sent")
+				}
+			}
+			commentary, err := request.Send(cmd.Context(), env.getenv, env.transport)
+			if err != nil {
+				return err
+			}
+			answer = "Verified locally\n" + answer + "\n\nModel commentary (unverified)\n" + commentary
+		}
+		if !masked {
+			answer = x.Decode(answer)
+		}
+		_, err = fmt.Fprintln(out, answer)
+		return err
+	}
+	ask.RunE = run
+	reproduce.RunE = run
+	root.AddCommand(ask, reproduce)
+	return root
+}
+
+// A new private directory avoids mixing examples with source manifests.
+func save(dir string, x kubemask.Example) error {
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return errors.New("cannot create output: choose a new directory under an existing parent")
+	}
+	files := []struct{ name, content string }{{"mismatch.yaml", x.Mismatch}, {"control.yaml", x.Control}}
+	for _, item := range files {
+		f, err := os.OpenFile(filepath.Join(dir, item.name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return errors.New("cannot create output file")
+		}
+		_, writeErr := io.WriteString(f, item.content)
+		closeErr := f.Close()
+		if writeErr != nil || closeErr != nil {
+			return errors.New("cannot write output file")
+		}
+	}
+	return nil
+}

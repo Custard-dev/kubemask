@@ -1,0 +1,46 @@
+# Fictional input. This comment should stay out of both examples.
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: storefront
+  annotations:
+    example.org/contact: demo-team@example.invalid
+spec:
+  selector:
+    app: basket
+    tier: api
+  ports:
+    - port: 8443
+      targetPort: 9443
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: basket-worker
+  namespace: storefront
+  labels:
+    app: basket
+    tier: worker
+    region: north
+spec:
+  containers:
+    - name: cart
+      image: registry.example.invalid/basket:v5
+      env:
+        - name: EXAMPLE_CUSTOMER
+          value: demo-customer-123
+---
+# These labels match, but the namespace is different.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: basket-api
+  namespace: sandbox
+  labels:
+    app: basket
+    tier: api
+spec:
+  containers:
+    - name: cart
+      image: registry.example.invalid/basket:v5

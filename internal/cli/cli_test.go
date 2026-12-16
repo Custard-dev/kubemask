@@ -1,0 +1,138 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+const sample = "../../examples/input.yaml"
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (fn roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
+
+func execute(env environment, stdin string, args ...string) (string, string, error) {
+	c := newCommand(env)
+	var out, diagnostics bytes.Buffer
+	c.SetArgs(args)
+	c.SetIn(strings.NewReader(stdin))
+	c.SetOut(&out)
+	c.SetErr(&diagnostics)
+	err := c.Execute()
+	return out.String(), diagnostics.String(), err
+}
+
+func checkPrivate(t *testing.T, data string) {
+	t.Helper()
+	for _, s := range []string{"checkout", "basket", "storefront", "tier:", "sandbox", "worker", "EXAMPLE_CUSTOMER", "demo-customer", "registry.", "8443", "9443", "test-secret"} {
+		if strings.Contains(data, s) {
+			t.Fatalf("private marker %q present", s)
+		}
+	}
+}
+
+func TestOffline(t *testing.T) {
+	for _, args := range [][]string{
+		{"ask", sample, "--provider", "openai", "--model", "example"},
+		{"ask", sample, "--masked"},
+		{"reproduce", "-f", sample},
+	} {
+		out, _, err := execute(environment{}, "", args...)
+		if err != nil || !strings.Contains(out, "service-") {
+			t.Fatalf("unexpected result for %q: %v", args, err)
+		}
+		checkPrivate(t, out)
+	}
+	data, err := os.ReadFile(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := execute(environment{}, string(data), "ask", "-", "--service", "storefront/checkout", "--pod", "storefront/basket-worker")
+	if err != nil || !strings.Contains(out, "tier=worker") {
+		t.Fatal(err, out)
+	}
+}
+
+func TestFilePermissionsAndNoClobber(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "example")
+	args := []string{"reproduce", sample, "--out", dir}
+	if _, _, err := execute(environment{}, "", args...); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 {
+		t.Fatal("expected only two files")
+	}
+	for _, file := range []string{"mismatch.yaml", "control.yaml"} {
+		name := filepath.Join(dir, file)
+		buf, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkPrivate(t, string(buf))
+		info, err := os.Stat(name)
+		if err != nil || info.Mode().Perm()&0077 != 0 {
+			t.Fatal("example readable by others")
+		}
+	}
+	if _, _, err := execute(environment{}, "", args...); err == nil {
+		t.Fatal("reused an existing directory")
+	}
+}
+
+func TestSendShowsExactBodyAndDecodesLocally(t *testing.T) {
+	var body string
+	env := environment{
+		getenv: func(string) string { return "test-secret" },
+		transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+			data, err := io.ReadAll(req.Body)
+			if err != nil {
+				return nil, err
+			}
+			body = string(data)
+			checkPrivate(t, body)
+			svc := regexp.MustCompile(`service-[0-9a-f]{12}`).FindString(body)
+			pod := regexp.MustCompile(`pod-[0-9a-f]{12}`).FindString(body)
+			msg := fmt.Sprintf(`{"content":[{"type":"text","text":"Compare %s to %s. Leave service-unknown."}]}`, svc, pod)
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(msg))}, nil
+		}),
+	}
+	args := []string{"ask", sample, "--provider", "anthropic", "--model", "example", "--send"}
+	for _, reply := range []string{"no\n", "yes", ""} {
+		if _, _, err := execute(env, reply, args...); err == nil || body != "" {
+			t.Fatal("sent without confirmation")
+		}
+	}
+	out, preview, err := execute(env, "yes\n", args...)
+	if err != nil || body == "" || !strings.Contains(preview, body) {
+		t.Fatalf("preview mismatch: %v", err)
+	}
+	checkPrivate(t, preview)
+	if !strings.Contains(out, "Compare checkout to basket-worker. Leave service-unknown.") || !strings.Contains(out, "unverified") {
+		t.Fatal(out)
+	}
+	out, _, err = execute(env, "", append(args, "--yes", "--masked")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPrivate(t, out)
+}
+
+func TestFlagErrors(t *testing.T) {
+	for _, args := range [][]string{
+		{"ask"}, {"ask", "not-found"}, {"ask", sample, "--yes"}, {"ask", sample, "--send"}, {"ask", sample, "--file", sample},
+		{"ask", sample, "--provider", "openai"}, {"ask", "-", "--provider", "ollama", "--model", "model", "--send"},
+		{"ask", sample, "--pod", "wrong/name"}, {"reproduce", sample, "--service", "incorrect"},
+	} {
+		if _, _, err := execute(environment{}, "", args...); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+}

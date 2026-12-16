@@ -1,0 +1,10 @@
+/.local/
+/bin/
+/kubemask
+/review/
+/graphify-out/
+.env
+.env.*
+*.test
+coverage.*
+.DS_Store

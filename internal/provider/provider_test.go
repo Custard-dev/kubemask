@@ -1,0 +1,116 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/wonderg/kubemask/pkg/kubemask"
+)
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (fn roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
+
+func httpReply(status int, content string) *http.Response {
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(content)), Header: make(http.Header)}
+}
+func TestProviders(t *testing.T) {
+	example := kubemask.Example{Mismatch: "fictional input", Control: "fictional control"}
+	for _, tc := range []struct{ name, host, path, env, header, credential, reply string }{
+		{"openai", "api.openai.com", "/v1/responses", "OPENAI_API_KEY", "Authorization", "Bearer test-key", `{"output":[{"type":"reasoning","content":[]},{"type":"message","content":[{"type":"output_text","text":"confirmed"}]}]}`},
+		{"anthropic", "api.anthropic.com", "/v1/messages", "ANTHROPIC_API_KEY", "x-api-key", "test-key", `{"content":[{"type":"thinking","text":"omit"},{"type":"text","text":"confirmed"}]}`},
+		{"gemini", "generativelanguage.googleapis.com", "/v1beta/models/model-1:generateContent", "GEMINI_API_KEY", "x-goog-api-key", "test-key", `{"candidates":[{"content":{"parts":[{"text":"omit","thought":true},{"text":"confirmed"}]}}]}`},
+		{"ollama", "127.0.0.1:11434", "/api/chat", "", "", "", `{"message":{"content":"confirmed"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request, err := Prepare(tc.name, "model-1", example)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lookup := func(key string) string {
+				if key != tc.env || tc.env == "" {
+					t.Fatalf("unexpected key lookup %s", key)
+				}
+				return "test-key"
+			}
+			transport := roundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Host != tc.host || req.URL.Path != tc.path || req.Method != "POST" || req.URL.RawQuery != "" {
+					t.Fatalf("incorrect destination %v", req.URL)
+				}
+				if (tc.name == "ollama") != (req.URL.Scheme == "http") {
+					t.Fatal("unexpected scheme")
+				}
+				if req.Header.Get(tc.header) != tc.credential {
+					t.Fatal("wrong authentication")
+				}
+				if tc.name == "anthropic" && req.Header.Get("anthropic-version") == "" {
+					t.Fatal("missing API version")
+				}
+				if _, ok := req.Context().Deadline(); !ok {
+					t.Fatal("missing deadline")
+				}
+				data, err := io.ReadAll(req.Body)
+				if err != nil || !json.Valid(data) || !strings.HasSuffix(request.Preview(), string(data)) {
+					t.Fatal("body diverges from preview")
+				}
+				if !strings.Contains(string(data), "fictional input") || !strings.Contains(string(data), "fictional control") || strings.Contains(string(data), "test-key") {
+					t.Fatal("bad body")
+				}
+				if tc.name == "openai" && !strings.Contains(string(data), `"store": false`) {
+					t.Fatal("store should be false")
+				}
+				return httpReply(200, tc.reply), nil
+			})
+			got, err := request.Send(context.Background(), lookup, transport)
+			if err != nil || got != "confirmed" {
+				t.Fatalf("%q %v", got, err)
+			}
+		})
+	}
+}
+
+func TestRefuseInvalidConfiguration(t *testing.T) {
+	for _, model := range []string{"", "a/b", "bad?key", "x\ny", strings.Repeat("x", 130)} {
+		if _, err := Prepare("gemini", model, kubemask.Example{}); err == nil {
+			t.Fatal("invalid model accepted")
+		}
+	}
+	if _, err := Prepare("other", "model", kubemask.Example{}); err == nil {
+		t.Fatal("bad provider accepted")
+	}
+	r, _ := Prepare("openai", "model", kubemask.Example{})
+	_, err := r.Send(context.Background(), func(string) string { return "" }, roundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("request without key"); return nil, nil }))
+	if err == nil {
+		t.Fatal("expected missing key")
+	}
+}
+
+func TestProviderErrorHandling(t *testing.T) {
+	r, _ := Prepare("ollama", "demo", kubemask.Example{})
+	for _, tc := range []struct {
+		status int
+		body   string
+	}{
+		{307, "private-marker"}, {401, "private-marker"}, {200, strings.Repeat("a", maxReply+1)},
+		{200, `{"error":"private-marker"}`}, {200, "private-marker"}, {200, "{}"},
+	} {
+		calls := 0
+		text, err := r.Send(context.Background(), nil, roundTrip(func(req *http.Request) (*http.Response, error) {
+			calls++
+			res := httpReply(tc.status, tc.body)
+			res.Header.Set("Location", "https://example.invalid/")
+			return res, nil
+		}))
+		if err == nil || text != "" || calls != 1 || strings.Contains(err.Error(), "private-marker") {
+			t.Fatalf("status %d: calls %d, err %v", tc.status, calls, err)
+		}
+	}
+	text, err := parse("ollama", []byte(`{"message":{"content":"hey\u001b\r\u202e!"}}`))
+	if err != nil || text != "hey!" {
+		t.Fatal("terminal controls not removed")
+	}
+}

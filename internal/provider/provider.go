@@ -1,0 +1,172 @@
+// Package provider constructs requests only from fictional examples.
+// The CLI can preview the exact serialized body before credentials are read.
+package provider
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/wonderg/kubemask/pkg/kubemask"
+)
+
+const prompt = "Explain why this Kubernetes Service selects no Pod in the first YAML snapshot and what the control demonstrates. Refer to the exact resource names, label keys and values verbatim. Keep aliases intact. Do not invent identifiers, claim live connectivity, or propose shell commands. Answer briefly in plain text.\n\nVerified comparison:\n"
+const maxReply = 1 << 20
+
+// Model names also form a path component for Gemini. Disallow URL syntax.
+var modelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$`)
+
+// Request holds no API key or reverse mapping.
+type Request struct {
+	name, endpoint, credential string
+	body                       []byte
+}
+
+func (r Request) Preview() string { return r.endpoint + "\n" + string(r.body) }
+
+func Prepare(name, model string, example kubemask.Example) (Request, error) {
+	if !modelID.MatchString(model) {
+		return Request{}, errors.New("supply a model ID with --model (letters, digits, dot, colon, dash or underscore)")
+	}
+	text := prompt + example.Explanation() + "\nFirst snapshot:\n" + example.Mismatch + "\nControl snapshot:\n" + example.Control
+	messages := []map[string]string{{"role": "user", "content": text}}
+	var payload map[string]any
+	r := Request{name: name}
+	switch name {
+	case "openai":
+		r.endpoint = "https://api.openai.com/v1/responses"
+		r.credential = "OPENAI_API_KEY"
+		payload = map[string]any{"model": model, "store": false, "input": text, "max_output_tokens": 2048}
+	case "anthropic":
+		r.endpoint = "https://api.anthropic.com/v1/messages"
+		r.credential = "ANTHROPIC_API_KEY"
+		payload = map[string]any{"model": model, "max_tokens": 1024, "messages": messages}
+	case "ollama":
+		r.endpoint = "http://127.0.0.1:11434/api/chat"
+		payload = map[string]any{"model": model, "stream": false, "messages": messages, "options": map[string]int{"num_predict": 1024}}
+	case "gemini":
+		r.endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
+		r.credential = "GEMINI_API_KEY"
+		payload = map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]string{"text": text}}}}}
+	default:
+		return Request{}, errors.New("unknown provider: use demo, openai, anthropic, gemini or ollama")
+	}
+	body, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return Request{}, errors.New("cannot encode provider request")
+	}
+	r.body = body
+	return r, nil
+}
+
+// Send uses fixed destinations. Redirects could forward the body and
+// custom provider credentials, so even same-host redirects are refused.
+func (r Request) Send(ctx context.Context, getenv func(string) string, transport http.RoundTripper) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.endpoint, bytes.NewReader(r.body))
+	if err != nil {
+		return "", errors.New("cannot prepare provider request")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if r.credential != "" {
+		key := getenv(r.credential)
+		if key == "" {
+			return "", fmt.Errorf("set %s to use this provider", r.credential)
+		}
+		switch r.name {
+		case "openai":
+			req.Header.Set("Authorization", "Bearer "+key)
+		case "anthropic":
+			req.Header.Set("x-api-key", key)
+			req.Header.Set("anthropic-version", "2023-06-01")
+		case "gemini":
+			req.Header.Set("x-goog-api-key", key)
+		}
+	}
+	client := http.Client{
+		Transport: transport, Timeout: 90 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return "", context.Canceled
+		}
+		return "", errors.New("provider request failed: check connectivity and provider availability")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("provider returned HTTP %d", res.StatusCode)
+	}
+	buf, err := io.ReadAll(io.LimitReader(res.Body, maxReply+1))
+	if err != nil || len(buf) > maxReply {
+		return "", errors.New("invalid or oversized provider response")
+	}
+	return parse(r.name, buf)
+}
+
+type block struct {
+	Type    string
+	Text    string
+	Thought bool
+}
+
+type reply struct {
+	Output []struct {
+		Type    string
+		Content []block
+	}
+	Content    []block
+	Candidates []struct{ Content struct{ Parts []block } }
+	Message    struct{ Content string }
+	Error      json.RawMessage
+}
+
+func parse(name string, data []byte) (string, error) {
+	var response reply
+	if json.Unmarshal(data, &response) != nil || len(response.Error) > 0 {
+		return "", errors.New("invalid provider response")
+	}
+	var lines []string
+	appendText := func(blocks []block, kind string) {
+		for _, part := range blocks {
+			if !part.Thought && part.Type == kind && part.Text != "" {
+				lines = append(lines, part.Text)
+			}
+		}
+	}
+	switch name {
+	case "openai":
+		for _, item := range response.Output {
+			if item.Type == "message" {
+				appendText(item.Content, "output_text")
+			}
+		}
+	case "anthropic":
+		appendText(response.Content, "text")
+	case "ollama":
+		lines = append(lines, response.Message.Content)
+	case "gemini":
+		if len(response.Candidates) > 0 {
+			appendText(response.Candidates[0].Content.Parts, "")
+		}
+	}
+	// Model responses are untrusted text, even on a local terminal.
+	text := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' || unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, strings.Join(lines, "\n")))
+	if text == "" {
+		return "", errors.New("provider returned no usable text")
+	}
+	return text, nil
+}
