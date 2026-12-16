@@ -1,0 +1,128 @@
+package kube
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Collection records availability independently of the object counts.
+type Collection struct {
+	Input             io.Reader
+	Templates, Slices string
+}
+
+var label = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
+
+// Collect uses the caller's trusted kubectl and credentials only after
+// explicit selection. Required reads fail closed. Optional groups are
+// all-or-nothing, including when a later read in a group fails.
+func Collect(ctx context.Context, cluster, service string, workloads, endpoints bool) (Collection, error) {
+	ns, name, ok := strings.Cut(service, "/")
+	if !ok || len(ns) > 63 || len(name) > 63 || !label.MatchString(ns) || !label.MatchString(name) || strings.TrimSpace(cluster) == "" {
+		return Collection{}, errors.New("live inspection requires --context and --service namespace/name")
+	}
+	path, err := exec.LookPath("kubectl")
+	if err != nil || !filepath.IsAbs(path) {
+		return Collection{}, errors.New("install a trusted kubectl on PATH")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	get := func(resource string, flags ...string) ([]Object, error) {
+		args := []string{"--context=" + cluster, "--namespace=" + ns, "--request-timeout=20s", "get", resource, "--output=json", "--chunk-size=250"}
+		cmd := exec.CommandContext(ctx, path, append(args, flags...)...)
+		cmd.WaitDelay = 2 * time.Second
+		var out limited
+		cmd.Stdout = &out
+		if err := cmd.Run(); err != nil {
+			return nil, errors.New("kubectl read failed or exceeded response limit")
+		}
+		var list struct {
+			Kind     string   `json:"kind"`
+			Items    []Object `json:"items"`
+			Metadata struct {
+				Continue string `json:"continue"`
+			} `json:"metadata"`
+		}
+		if resource == "service" {
+			var o Object
+			if json.Unmarshal(out.data.Bytes(), &o) != nil || o.Kind != "Service" || o.Metadata.Name != name {
+				return nil, errors.New("invalid Service response")
+			}
+			list.Items = []Object{o}
+		} else if json.Unmarshal(out.data.Bytes(), &list) != nil || list.Kind != "List" || list.Items == nil || list.Metadata.Continue != "" {
+			return nil, errors.New("invalid or incomplete kubectl List")
+		}
+		for i, o := range list.Items {
+			if o.Metadata.Namespace != ns || strings.ToLower(o.Kind)+"s" != strings.Split(resource, ".")[0] && resource != "service" {
+				return nil, errors.New("unexpected object from kubectl")
+			}
+			if o.Kind != "Service" {
+				list.Items[i].Spec.Selector = nil
+			}
+		}
+		return list.Items, nil
+	}
+	svc, err := get("service", name)
+	if err != nil {
+		return Collection{}, errors.New("cannot read the named Service with kubectl")
+	}
+	pods, err := get("pods")
+	if err != nil {
+		return Collection{}, errors.New("cannot read complete namespace Pod list with kubectl")
+	}
+	objects := append(svc, pods...)
+	result := Collection{Templates: "not_requested", Slices: "not_requested"}
+	if workloads {
+		result.Templates = "observed"
+		start := len(objects)
+		for _, kind := range []string{"deployments.apps", "statefulsets.apps", "daemonsets.apps", "replicasets.apps"} {
+			items, err := get(kind)
+			if err != nil {
+				objects = objects[:start]
+				result.Templates = "unavailable"
+				break
+			}
+			objects = append(objects, items...)
+		}
+	}
+	if endpoints {
+		items, err := get("endpointslices.discovery.k8s.io", "--selector=kubernetes.io/service-name="+name)
+		if err != nil {
+			result.Slices = "unavailable"
+		} else {
+			result.Slices = "no_slices"
+			objects = append(objects, items...)
+		}
+	}
+	if ctx.Err() != nil {
+		return Collection{}, ctx.Err()
+	}
+	data, err := json.Marshal(struct {
+		APIVersion string   `json:"apiVersion"`
+		Kind       string   `json:"kind"`
+		Items      []Object `json:"items"`
+	}{"v1", "List", objects})
+	if err != nil {
+		return Collection{}, errors.New("could not project Kubernetes objects")
+	}
+	result.Input = bytes.NewReader(data)
+	return result, nil
+}
+
+// Limit data before JSON decoding, including unrelated Pod fields.
+type limited struct{ data bytes.Buffer }
+
+func (w *limited) Write(p []byte) (int, error) {
+	if w.data.Len()+len(p) > 32<<20 {
+		return 0, errors.New("kubectl output exceeds 32 MiB")
+	}
+	return w.data.Write(p)
+}

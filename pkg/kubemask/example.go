@@ -55,11 +55,20 @@ func decoder(names map[string]string) func(string) string {
 // Reproduce reads a bounded YAML stream. It returns an error rather than
 // returning a partial example if any invariant fails.
 func Reproduce(r io.Reader, opts Options) (Example, error) {
+	return ReproduceWith(r, opts, Changes{})
+}
+
+// ReproduceWith permits explicit, bounded extensions to the default change.
+func ReproduceWith(r io.Reader, opts Options, policy Changes) (Example, error) {
 	s, err := readSnapshot(r)
 	if err != nil {
 		return Example{}, err
 	}
-	original, err := s.selectPair(opts)
+	a, err := s.analyze(opts.Service)
+	if err != nil {
+		return Example{}, err
+	}
+	original, err := a.choose(opts.Pod, policy)
 	if err != nil {
 		return Example{}, err
 	}
@@ -83,18 +92,19 @@ func generate(original difference, id string) (Example, error) {
 	}
 	svc := resource{svcName, ns, map[string]string{}}
 	pod := resource{podName, ns, map[string]string{}}
-	var mismatchKey string
+	var changed []string
 	for i, key := range slices.Sorted(maps.Keys(original.service.fields)) {
 		k := "key-" + id + "-" + strconv.Itoa(i+1)
 		names[k] = key
 		svc.fields[k] = alias(original.service.fields[key])
-		pod.fields[k] = alias(original.pod.fields[key])
-		if key == original.key {
-			mismatchKey = k
+		if v, present := original.pod.fields[key]; present {
+			pod.fields[k] = alias(v)
+		}
+		if slices.Contains(original.keys, key) {
+			changed = append(changed, k)
 		}
 	}
-	control := resource{podName, ns, maps.Clone(pod.fields)}
-	control.fields[mismatchKey] = svc.fields[mismatchKey]
+	control := resource{podName, ns, maps.Clone(svc.fields)}
 	failure, err := render(svc, pod)
 	if err != nil {
 		return Example{}, err
@@ -103,10 +113,24 @@ func generate(original difference, id string) (Example, error) {
 	if err != nil {
 		return Example{}, err
 	}
-	if !verified(failure, svc, pod, mismatchKey) || !verified(passing, svc, control, "") {
+	if !verified(failure, svc, pod, changed...) || !verified(passing, svc, control) {
 		return Example{}, errors.New("could not verify generated examples")
 	}
-	explanation := fmt.Sprintf("Service %s in %s selects no supplied Pods. Pod %s has %s=%s, but the selector requires %s=%s. The control changes only this Pod label.", svc.name, ns, pod.name, mismatchKey, pod.fields[mismatchKey], mismatchKey, svc.fields[mismatchKey])
+	explanation := fmt.Sprintf("Service %s in %s selects no supplied Pods. ", svc.name, ns)
+	for _, k := range changed {
+		if got, ok := pod.fields[k]; ok {
+			explanation += fmt.Sprintf("Pod %s has %s=%s, but the selector requires %s=%s. ", pod.name, k, got, k, svc.fields[k])
+		} else {
+			explanation += fmt.Sprintf("Pod %s lacks %s, but the selector requires %s=%s. ", pod.name, k, k, svc.fields[k])
+		}
+	}
+	if len(changed) == 1 && original.missing == 1 {
+		explanation += "The control adds only the missing Pod label."
+	} else if len(changed) == 1 {
+		explanation += "The control changes only this Pod label."
+	} else {
+		explanation += fmt.Sprintf("The control sets %d Pod labels for comparison only.", len(changed))
+	}
 	return Example{Mismatch: failure, Control: passing, decode: decoder(names), summary: explanation}, nil
 }
 
@@ -134,7 +158,7 @@ func render(svc, pod resource) (string, error) {
 
 // Re-read the exact export, including the control. Preserving zero
 // matches alone would miss a different failure (such as a lost key).
-func verified(data string, svc, pod resource, wantKey string) bool {
+func verified(data string, svc, pod resource, wantKeys ...string) bool {
 	s, err := readSnapshot(strings.NewReader(data))
 	if err != nil || len(s.services) != 1 || len(s.pods) != 1 {
 		return false
@@ -143,6 +167,11 @@ func verified(data string, svc, pod resource, wantKey string) bool {
 	if a.ns != b.ns || !maps.Equal(a.fields, svc.fields) || !maps.Equal(b.fields, pod.fields) {
 		return false
 	}
-	matches := matches(a.fields, b.fields)
-	return matches == (wantKey == "") && differentKey(a, b) == wantKey
+	if matches(a.fields, b.fields) != (len(wantKeys) == 0) {
+		return false
+	}
+	// Check the precise change set independent of map traversal order.
+	keys := slices.Clone(wantKeys)
+	slices.Sort(keys)
+	return slices.Equal(compare(a, b).keys, keys)
 }
