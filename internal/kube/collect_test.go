@@ -36,7 +36,7 @@ esac
 	t.Setenv("PATH", dir)
 	for _, mode := range []string{"ok", "denied", "partial", "optional"} {
 		t.Setenv("MODE", mode)
-		r, err := Collect(t.Context(), "lab", "sample/cart", true, true)
+		r, err := Collect(t.Context(), "lab", "sample/cart", CollectOptions{Workloads: true, Endpoints: true})
 		if mode == "denied" || mode == "partial" {
 			if err == nil || strings.Contains(err.Error(), "private-marker") {
 				t.Fatal(err)

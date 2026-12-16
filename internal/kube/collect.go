@@ -17,14 +17,18 @@ import (
 type Collection struct {
 	Input             io.Reader
 	Templates, Slices string
+	Events            *EventSummary
 }
+
+// CollectOptions enables additional read-only evidence groups.
+type CollectOptions struct{ Workloads, Endpoints, Events bool }
 
 var label = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
 // Collect uses the caller's trusted kubectl and credentials only after
 // explicit selection. Required reads fail closed. Optional groups are
 // all-or-nothing, including when a later read in a group fails.
-func Collect(ctx context.Context, cluster, service string, workloads, endpoints bool) (Collection, error) {
+func Collect(ctx context.Context, cluster, service string, options CollectOptions) (Collection, error) {
 	ns, name, ok := strings.Cut(service, "/")
 	if !ok || len(ns) > 63 || len(name) > 63 || !label.MatchString(ns) || !label.MatchString(name) || strings.TrimSpace(cluster) == "" {
 		return Collection{}, errors.New("live inspection requires --context and --service namespace/name")
@@ -35,7 +39,7 @@ func Collect(ctx context.Context, cluster, service string, workloads, endpoints 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	get := func(resource string, flags ...string) ([]Object, error) {
+	read := func(resource string, flags ...string) ([]byte, error) {
 		args := []string{"--context=" + cluster, "--namespace=" + ns, "--request-timeout=20s", "get", resource, "--output=json", "--chunk-size=250"}
 		cmd := exec.CommandContext(ctx, path, append(args, flags...)...)
 		cmd.WaitDelay = 2 * time.Second
@@ -43,6 +47,13 @@ func Collect(ctx context.Context, cluster, service string, workloads, endpoints 
 		cmd.Stdout = &out
 		if err := cmd.Run(); err != nil {
 			return nil, errors.New("kubectl read failed or exceeded response limit")
+		}
+		return out.data.Bytes(), nil
+	}
+	get := func(resource string, flags ...string) ([]Object, error) {
+		data, err := read(resource, flags...)
+		if err != nil {
+			return nil, err
 		}
 		var list struct {
 			Kind     string   `json:"kind"`
@@ -53,11 +64,11 @@ func Collect(ctx context.Context, cluster, service string, workloads, endpoints 
 		}
 		if resource == "service" {
 			var o Object
-			if json.Unmarshal(out.data.Bytes(), &o) != nil || o.Kind != "Service" || o.Metadata.Name != name {
+			if json.Unmarshal(data, &o) != nil || o.Kind != "Service" || o.Metadata.Name != name {
 				return nil, errors.New("invalid Service response")
 			}
 			list.Items = []Object{o}
-		} else if json.Unmarshal(out.data.Bytes(), &list) != nil || list.Kind != "List" || list.Items == nil || list.Metadata.Continue != "" {
+		} else if json.Unmarshal(data, &list) != nil || list.Kind != "List" || list.Items == nil || list.Metadata.Continue != "" {
 			return nil, errors.New("invalid or incomplete kubectl List")
 		}
 		for i, o := range list.Items {
@@ -80,7 +91,7 @@ func Collect(ctx context.Context, cluster, service string, workloads, endpoints 
 	}
 	objects := append(svc, pods...)
 	result := Collection{Templates: "not_requested", Slices: "not_requested"}
-	if workloads {
+	if options.Workloads {
 		result.Templates = "observed"
 		start := len(objects)
 		for _, kind := range []string{"deployments.apps", "statefulsets.apps", "daemonsets.apps", "replicasets.apps"} {
@@ -93,13 +104,21 @@ func Collect(ctx context.Context, cluster, service string, workloads, endpoints 
 			objects = append(objects, items...)
 		}
 	}
-	if endpoints {
+	if options.Endpoints {
 		items, err := get("endpointslices.discovery.k8s.io", "--selector=kubernetes.io/service-name="+name)
 		if err != nil {
 			result.Slices = "unavailable"
 		} else {
 			result.Slices = "no_slices"
 			objects = append(objects, items...)
+		}
+	}
+	if options.Events {
+		data, err := read("events", "--field-selector=type=Warning")
+		if err != nil {
+			result.Events = &EventSummary{Status: "unavailable"}
+		} else {
+			result.Events = summarizeEvents(data, svc[0], objects)
 		}
 	}
 	if ctx.Err() != nil {

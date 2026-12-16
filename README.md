@@ -53,7 +53,7 @@ From v0.2.0, each [release](https://github.com/wonderg/kubemask/releases/latest)
 ```sh
 gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
   --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
-  --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
+  --source-ref refs/tags/v0.4.0 --deny-self-hosted-runners
 ```
 
 Use the tag matching your downloaded release. See the [verification guide](SECURITY.md#verify-a-release) for checking archives and understanding the scope of each check.
@@ -136,7 +136,7 @@ Missing optional evidence in a file is `not_supplied`. Live reads distinguish `n
 
 ```sh
 ./kubemask inspect --live --context lab --service checkout-prod/payments-api \
-  --workloads --endpoints --output json
+  --workloads --endpoints --events --output json
 ```
 
 Live inspection is read-only. KubeMask runs only `kubectl get` against the context and namespace you specify. Both `--context` and `--service namespace/name` are required. Kubernetes uses HTTP `GET` for both [reading a single object and listing a collection](https://kubernetes.io/docs/reference/access-authn-authz/authorization/#request-verb-resource). The [collector](internal/kube/collect.go) needs only these resource permissions in the selected namespace.
@@ -147,12 +147,31 @@ Live inspection is read-only. KubeMask runs only `kubectl get` against the conte
 | Every live inspection | All Pods in that namespace, including near misses | `list` |
 | With `--workloads` | Deployments, StatefulSets, DaemonSets and ReplicaSets in `apps` | `list` |
 | With `--endpoints` | EndpointSlices in `discovery.k8s.io`, filtered by the Service name label | `list` |
+| With `--events` (v0.4.0+) | Warning Events in the namespace, filtered by `type=Warning` | `list` |
 
 KubeMask never requests Secrets, executes commands in Pods or writes to the Kubernetes API. Kubectl may also read API discovery information. Use trusted kubeconfigs and authentication plugins. Read-only access can still expose sensitive Pod fields to the local process. Live inspection prints an aggregate report and cannot send a request to an AI provider.
 
 A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Add `--repeat-after 5s` to repeat the same read-only requests once after a delay of one second to one minute. The report shows the latest counts, both UTC collection times and whether the aggregate evidence changed. A swap between two Pods can leave the counts unchanged. The exit policy uses the latest result.
 
 KubeMask limits each kubectl response to 32 MiB and each collection to two minutes. The projected objects must still fit the input limits below. See [collector privacy](SECURITY.md#live-inspection).
+
+### Inspect Warning Events
+
+Use `kubemask inspect --live --context lab --service checkout-prod/payments-api --events` to investigate why selected Pods may be unavailable. Without `--events` KubeMask makes no Event request and omits the section. Each enabled collection adds one paginated `kubectl get events --field-selector=type=Warning` list. The local process can see warnings for the entire namespace. KubeMask counts only records whose namespace, kind, name and UID match the Service or a currently selected Pod. With `--workloads`, it also includes Deployments, StatefulSets, DaemonSets and ReplicaSets whose Pod template matches the selector. A selectorless or ExternalName Service includes only its own warnings.
+
+For example, a fictional JSON report might contain this section.
+
+```json
+{"events":{"status":"observed","warnings":3,"reasons":{"FailedScheduling":1,"Unhealthy":2}}}
+```
+
+Each retained Event counts once, even when Kubernetes groups repeated occurrences. Known reasons include `FailedMount`, `FailedCreate`, `FailedAttachVolume` and `BackOff`. Other reasons become `Other`. KubeMask never prints Event messages, notes or object references. A generic `Failed` or `BackOff` alone cannot distinguish image pulls from other failures.
+
+- `observed` means at least one related Warning record was found.
+- `no_warnings` means the list succeeded and no related warnings were found. Events can expire, and deleted Pods are outside the current selection.
+- `unavailable` means the Event read failed or returned an incomplete or invalid list. Check namespace Event list permissions. Other evidence remains usable.
+
+Check the template status separately when using `--workloads`. If that read fails, only Service and Pod warnings are eligible. `--repeat-after` compares the latest aggregate counts and reasons. Changes to a message or the occurrence count of a single Event do not change that summary.
 
 ### Additional examples with explicit change limits
 

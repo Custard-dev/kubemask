@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +19,8 @@ import (
 )
 
 func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
-	var live, workloads, endpoints, fail bool
+	var live, fail bool
+	var options kube.CollectOptions
 	var contextName, format string
 	var repeat time.Duration
 	c := &cobra.Command{Use: "inspect [FILE]", Short: "Explain Service selection with an anonymous local report", Args: cobra.MaximumNArgs(1)}
@@ -27,8 +30,9 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 	f.BoolVar(&live, "live", false, "read a named Service and namespace Pods using kubectl")
 	f.StringVar(&contextName, "context", "", "explicit kubectl context for --live")
 	f.DurationVar(&repeat, "repeat-after", 0, "repeat live collection once after 1s to 1m and compare aggregate evidence")
-	f.BoolVar(&workloads, "workloads", false, "also list workload templates and ReplicaSets with --live")
-	f.BoolVar(&endpoints, "endpoints", false, "also list Service EndpointSlices with --live")
+	f.BoolVar(&options.Workloads, "workloads", false, "also list workload templates and ReplicaSets with --live")
+	f.BoolVar(&options.Endpoints, "endpoints", false, "also list Service EndpointSlices with --live")
+	f.BoolVar(&options.Events, "events", false, "summarize related Kubernetes Warning Events with --live")
 	c.RunE = func(cmd *cobra.Command, args []string) error {
 		if format != "text" && format != "json" {
 			return errors.New("choose --output text or json")
@@ -45,14 +49,14 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 			if f.Changed("repeat-after") && (repeat < time.Second || repeat > time.Minute) {
 				return errors.New("choose --repeat-after between 1s and 1m")
 			}
-			report, err = collectReports(cmd.Context(), repeat, func() (kubemask.Report, error) {
-				collection, err := kube.Collect(cmd.Context(), contextName, opts.Service, workloads, endpoints)
+			report, err = collectReports(cmd.Context(), repeat, func() (inspection, error) {
+				collection, err := kube.Collect(cmd.Context(), contextName, opts.Service, options)
 				if err != nil {
-					return kubemask.Report{}, err
+					return inspection{}, err
 				}
 				r, err := kubemask.Inspect(collection.Input, opts.Service)
 				if err != nil {
-					return kubemask.Report{}, err
+					return inspection{}, err
 				}
 				r.Scope = "namespace_reads"
 				if r.Templates.Status == "not_supplied" {
@@ -61,13 +65,13 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 				if r.EndpointSlices.Status == "not_supplied" {
 					r.EndpointSlices.Status = collection.Slices
 				}
-				return r, nil
+				return inspection{Report: r, Events: collection.Events}, nil
 			})
 			if err != nil {
 				return err
 			}
 		} else {
-			if contextName != "" || workloads || endpoints || f.Changed("repeat-after") {
+			if contextName != "" || options != (kube.CollectOptions{}) || f.Changed("repeat-after") {
 				return errors.New("collector flags require --live")
 			}
 			filename, err := inputFile(*file, args)
@@ -130,18 +134,20 @@ func openInput(file string, stdin io.Reader) (io.Reader, func(), error) {
 // aggregated evidence, never the timestamps or raw object identities.
 type inspection struct {
 	kubemask.Report
-	CollectedAt []string `json:"collectedAt,omitempty"`
-	Comparison  string   `json:"comparison,omitempty"`
+	Events      *kube.EventSummary `json:"events,omitempty"`
+	CollectedAt []string           `json:"collectedAt,omitempty"`
+	Comparison  string             `json:"comparison,omitempty"`
 }
 
-func collectReports(ctx context.Context, repeat time.Duration, read func() (kubemask.Report, error)) (inspection, error) {
+func collectReports(ctx context.Context, repeat time.Duration, read func() (inspection, error)) (inspection, error) {
 	first, err := read()
 	if err != nil {
 		return inspection{}, err
 	}
-	result := inspection{Report: first, CollectedAt: []string{time.Now().UTC().Format(time.RFC3339)}}
+	start := time.Now().UTC().Format(time.RFC3339)
 	if repeat == 0 {
-		return result, nil
+		first.CollectedAt = []string{start}
+		return first, nil
 	}
 	select {
 	case <-ctx.Done():
@@ -152,8 +158,8 @@ func collectReports(ctx context.Context, repeat time.Duration, read func() (kube
 	if err != nil {
 		return inspection{}, err
 	}
-	result.Report = last
-	result.CollectedAt = append(result.CollectedAt, time.Now().UTC().Format(time.RFC3339))
+	result := last
+	result.CollectedAt = []string{start, time.Now().UTC().Format(time.RFC3339)}
 	result.Comparison = "unchanged"
 	if !reflect.DeepEqual(first, last) {
 		result.Comparison = "changed"
@@ -195,6 +201,19 @@ func printReport(out io.Writer, r inspection) error {
 		text += fmt.Sprintf(" — %d ready, %d unready, %d unknown, %d serving, %d terminating, publishNotReadyAddresses=%t", e.Ready, e.Unready, e.Unknown, e.Serving, e.Terminating, e.PublishNotReady)
 	}
 	text += "\n"
+	if events := r.Events; events != nil {
+		text += "Events     " + events.Status
+		if events.Status == "observed" {
+			text += fmt.Sprintf(" — %d warning record", events.Warnings)
+			if events.Warnings != 1 {
+				text += "s"
+			}
+			for _, reason := range slices.Sorted(maps.Keys(events.Reasons)) {
+				text += fmt.Sprintf("  %s=%d", reason, events.Reasons[reason])
+			}
+		}
+		text += "\n"
+	}
 	for _, p := range r.NamedPorts {
 		text += fmt.Sprintf("Named target at port index %d (%s)  %d resolved, %d missing, %d unknown Pods, %d matching slice ports\n", p.Index, p.Protocol, p.Resolved, p.Missing, p.Unknown, p.SlicePorts)
 	}

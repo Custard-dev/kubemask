@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/wonderg/kubemask/pkg/kubemask"
 )
 
 func TestInspectCommand(t *testing.T) {
@@ -59,9 +57,9 @@ func TestInspectGolden(t *testing.T) {
 func TestRepeatEvidence(t *testing.T) {
 	for _, change := range []bool{false, true} {
 		calls := 0
-		r, err := collectReports(t.Context(), time.Millisecond, func() (kubemask.Report, error) {
+		r, err := collectReports(t.Context(), time.Millisecond, func() (inspection, error) {
 			calls++
-			r := kubemask.Report{}
+			r := inspection{}
 			if change && calls == 2 {
 				r.Selection.Matched = 1
 			}
@@ -73,7 +71,7 @@ func TestRepeatEvidence(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := collectReports(ctx, time.Minute, func() (kubemask.Report, error) { return kubemask.Report{}, nil }); !errors.Is(err, context.Canceled) {
+	if _, err := collectReports(ctx, time.Minute, func() (inspection, error) { return inspection{}, nil }); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"inspect", sample, "--repeat-after", "1s"}, {"inspect", "--live", "--repeat-after", "2m"}, {"inspect", "--live", "--repeat-after", "0s"}} {

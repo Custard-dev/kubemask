@@ -7,7 +7,7 @@ Starting with v0.2.0, GitHub Actions signs [build provenance](https://docs.githu
 After installing from Homebrew, use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to check the installed executable. Set the tag to the version you installed.
 
 ```sh
-tag=v0.2.0
+tag=v0.4.0
 gh attestation verify "$(command -v kubemask)" \
   --repo wonderg/kubemask \
   --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
@@ -18,7 +18,7 @@ To verify the published files before extracting anything, run these commands fro
 
 ```sh
 set -e
-tag=v0.2.0
+tag=v0.4.0
 gh release download "$tag" --repo wonderg/kubemask
 for file in *.tar.gz checksums.txt sbom.cdx.json; do
   gh attestation verify "$file" --bundle provenance.jsonl \
@@ -43,6 +43,8 @@ The upstream check trusts GitHub's signature verification and the reviewed repos
 ## Live inspection
 
 File inspection is offline. The separate `inspect --live` command runs a trusted kubectl from PATH with your environment and explicit context. Use trusted kubeconfigs and authentication plugins. Kubectl receives full API responses, potentially including sensitive Pod fields. KubeMask decodes a limited set of fields in memory and prints aggregate counts. It suppresses kubectl stderr. Credentials, object names and context names may still be visible to local tools through process arguments, shell history or the Kubernetes client's own configuration and logs.
+
+With `--events`, kubectl lists Warning Events in the selected namespace. The response may contain sensitive messages for unrelated objects. KubeMask filters references locally by namespace, kind, name and UID. It omits free-form messages and notes, groups unrecognized reasons as `Other` and reports counts only. Omit the flag if namespace-wide Event access is inappropriate.
 
 Inspection has no provider or send flags. A report can reveal workload scale, selector structure and health observations, even without identifiers. Review before sharing. Missing-key and multi-change examples also reveal which fictional keys were absent or different.
 
