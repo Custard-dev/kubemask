@@ -27,7 +27,7 @@ func New() *cobra.Command { return newCommand(environment{getenv: os.Getenv}) }
 func newCommand(env environment) *cobra.Command {
 	root := &cobra.Command{
 		Use: "kubemask", Short: "Share a Kubernetes selector mismatch using fictional resources",
-		SilenceUsage: true, SilenceErrors: true,
+		SilenceUsage: true, SilenceErrors: true, Version: "0.1.0",
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var opts kubemask.Options
@@ -47,8 +47,8 @@ func newCommand(env environment) *cobra.Command {
 		Use: "ask [FILE]", Short: "Explain the selector mismatch locally or via an opt-in provider",
 		Args: cobra.MaximumNArgs(1),
 	}
-	ask.Flags().StringVar(&name, "provider", "demo", "demo, openai, anthropic, gemini or ollama")
-	ask.Flags().StringVar(&model, "model", "", "provider model ID (required outside demo mode)")
+	ask.Flags().StringVar(&name, "provider", "demo", "demo, codex, claude, openai, anthropic, gemini or ollama")
+	ask.Flags().StringVar(&model, "model", "", "provider model ID (optional for codex and claude)")
 	ask.Flags().BoolVar(&send, "send", false, "preview and confirm sending the fictional examples")
 	ask.Flags().BoolVar(&yes, "yes", false, "with --send, skip interactive confirmation")
 	ask.Flags().BoolVar(&masked, "masked", false, "leave fictional names in the answer")

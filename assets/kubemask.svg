@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 288 288" role="img" aria-labelledby="name description">
+  <title id="name">KubeMask</title>
+  <desc id="description">An ocean blue cube in a diving mask with a wave in its lenses, two bubbles and a coral-tipped snorkel.</desc>
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#98ffe3"/><stop offset="1" stop-color="#29d9cc"/>
+    </linearGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2=".4" y2="1">
+      <stop stop-color="#0dcacb"/><stop offset="1" stop-color="#108ae9"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#95ffed"/><stop offset="1" stop-color="#02c5e1"/>
+    </linearGradient>
+    <path id="lenses" d="M56 133Q57 123 70 123H112Q125 123 121 136L111 164Q106 179 92 179H77Q54 179 55 154ZM206 133Q205 123 192 123H150Q137 123 141 136L151 164Q156 179 170 179H185Q208 179 207 154Z"/>
+    <clipPath id="windows"><use href="#lenses"/></clipPath>
+  </defs>
+  <g stroke="#092043" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="none">
+      <path d="M200 205Q245 204 245 162V47" stroke="#092043" stroke-width="31"/>
+      <path d="M200 205Q245 204 245 162V47" stroke="#12cbd2" stroke-width="13"/>
+    </g>
+    <rect x="228" y="13" width="34" height="47" rx="8" fill="#ff7049" stroke-width="9"/>
+    <path d="M237 33H253" stroke="#ffca80" stroke-width="6"/>
+    <path d="M121 39Q131 33 141 39L218 83Q228 88 228 100V198Q228 208 218 214L141 258Q131 264 121 258L44 214Q34 208 34 198V100Q34 88 44 83Z" fill="url(#hull)" stroke-width="10"/>
+    <path d="M131 134L224 91V200Q224 205 215 210L135 256L131 256Z" fill="#2962da" stroke="none"/>
+    <path d="M39 87L121 39Q131 33 141 39L223 87L131 136Z" fill="url(#top)" stroke-width="10"/>
+    <path d="M84 78L115 60" fill="none" stroke="#e0fff8" stroke-width="7"/>
+    <path d="M131 254V179" fill="none" stroke-width="8"/>
+    <path d="M66 103H196Q225 103 227 131L229 154Q230 200 188 200H169Q145 200 137 177Q131 161 125 177Q117 200 93 200H74Q32 200 33 154L35 131Q37 103 66 103Z" fill="#f3fffd" stroke-width="10"/>
+    <use href="#lenses" fill="url(#glass)" stroke-width="15"/>
+    <g clip-path="url(#windows)" stroke="none">
+      <path d="M51 148C74 170 92 129 123 151L143 150C173 170 179 135 216 150V185H51Z" fill="#0c91ee"/>
+      <path d="M50 165C88 144 98 181 126 158L140 158C168 141 186 177 214 159V185H50Z" fill="#275de4"/>
+      <path d="M72 144L82 134M159 144L169 134" stroke="#f8ffff" stroke-width="7"/>
+    </g>
+    <circle cx="48" cy="40" r="13" fill="#74f6e1" stroke-width="7"/>
+    <circle cx="77" cy="19" r="6" fill="#74f6e1" stroke-width="5"/>
+  </g>
+</svg>

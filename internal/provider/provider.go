@@ -26,6 +26,7 @@ var modelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$`)
 
 // Request holds no API key or reverse mapping.
 type Request struct {
+	cli                        *localCLI
 	name, endpoint, credential string
 	body                       []byte
 }
@@ -33,10 +34,14 @@ type Request struct {
 func (r Request) Preview() string { return r.endpoint + "\n" + string(r.body) }
 
 func Prepare(name, model string, example kubemask.Example) (Request, error) {
-	if !modelID.MatchString(model) {
+	local := name == "codex" || name == "claude"
+	if (!local || model != "") && !modelID.MatchString(model) {
 		return Request{}, errors.New("supply a model ID with --model (letters, digits, dot, colon, dash or underscore)")
 	}
 	text := prompt + example.Explanation() + "\nFirst snapshot:\n" + example.Mismatch + "\nControl snapshot:\n" + example.Control
+	if local {
+		return cliRequest(name, model, text), nil
+	}
 	messages := []map[string]string{{"role": "user", "content": text}}
 	var payload map[string]any
 	r := Request{name: name}
@@ -57,7 +62,7 @@ func Prepare(name, model string, example kubemask.Example) (Request, error) {
 		r.credential = "GEMINI_API_KEY"
 		payload = map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]string{"text": text}}}}}
 	default:
-		return Request{}, errors.New("unknown provider: use demo, openai, anthropic, gemini or ollama")
+		return Request{}, errors.New("unknown provider: use demo, codex, claude, openai, anthropic, gemini or ollama")
 	}
 	body, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
@@ -70,6 +75,9 @@ func Prepare(name, model string, example kubemask.Example) (Request, error) {
 // Send uses fixed destinations. Redirects could forward the body and
 // custom provider credentials, so even same-host redirects are refused.
 func (r Request) Send(ctx context.Context, getenv func(string) string, transport http.RoundTripper) (string, error) {
+	if r.cli != nil {
+		return r.cli.run(ctx, r.body)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.endpoint, bytes.NewReader(r.body))
 	if err != nil {
 		return "", errors.New("cannot prepare provider request")
@@ -131,7 +139,7 @@ type reply struct {
 
 func parse(name string, data []byte) (string, error) {
 	var response reply
-	if json.Unmarshal(data, &response) != nil || len(response.Error) > 0 {
+	if json.Unmarshal(data, &response) != nil || (len(response.Error) > 0 && string(response.Error) != "null") {
 		return "", errors.New("invalid provider response")
 	}
 	var lines []string
@@ -158,13 +166,17 @@ func parse(name string, data []byte) (string, error) {
 			appendText(response.Candidates[0].Content.Parts, "")
 		}
 	}
-	// Model responses are untrusted text, even on a local terminal.
+	return cleanText(strings.Join(lines, "\n"))
+}
+
+// Model responses are untrusted text, even on a local terminal.
+func cleanText(input string) (string, error) {
 	text := strings.TrimSpace(strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\t' || unicode.IsPrint(r) {
 			return r
 		}
 		return -1
-	}, strings.Join(lines, "\n")))
+	}, input))
 	if text == "" {
 		return "", errors.New("provider returned no usable text")
 	}

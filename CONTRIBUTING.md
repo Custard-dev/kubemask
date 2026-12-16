@@ -13,7 +13,7 @@ go build -o kubemask ./cmd/kubemask
 ./kubemask ask examples/input.yaml
 ```
 
-Tests use local fixtures and stub HTTP transports. No provider credentials or running cluster are needed.
+Tests use local fixtures and stub HTTP transports and temporary stand-ins for the Codex and Claude Code executables. No provider credentials or running cluster are needed.
 
 For a new diagnostic, include a failing example, a control that changes the smallest relevant field and an inconclusive case. Verify that the output preserves the intended condition after parsing the generated YAML again. Add exclusion tests for unrelated data in output, diagnostics and provider payloads.
 

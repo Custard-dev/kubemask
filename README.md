@@ -1,4 +1,8 @@
-# KubeMask
+<p align="center">
+  <a href="assets/kubemask.svg"><img src="assets/kubemask.png" width="154" height="154" alt="KubeMask, a cube wearing a diving mask and snorkel"></a>
+</p>
+
+<h1 align="center">KubeMask</h1>
 
 [![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
@@ -7,9 +11,37 @@
 
 KubeMask turns a Service and a Pod into two small, fictional YAML examples. The first preserves the selector mismatch. The second changes one Pod label and proves that the Service now matches. You can share the pair with a maintainer or ask an AI provider to explain it. KubeMask restores the original names locally in the answer.
 
-The CLI works offline by default. It never needs a cluster or kubeconfig.
+The CLI works offline by default. It never needs a cluster or kubeconfig. [Install with Homebrew](#install-with-homebrew) or [build from source](#build-from-source).
 
-## Try it in a minute
+## Install with Homebrew
+
+Install from [wonderg/tap](https://github.com/wonderg/homebrew-tap) on macOS or Linux, on ARM64 or x86-64. The formula includes the fictional example, so you can try KubeMask without a checkout.
+
+```sh
+brew install wonderg/tap/kubemask
+kubemask --version
+sample="$(brew --prefix kubemask)/share/kubemask/examples/input.yaml"
+kubemask ask "$sample"
+```
+
+To update, run `brew upgrade wonderg/tap/kubemask`. [Release archives and checksums](https://github.com/wonderg/kubemask/releases/latest) are available for manual installation.
+
+## Use your Codex or Claude Code login
+
+KubeMask can invoke the CLI you already use. You don't need to give KubeMask an API key. Check your sign-in with `codex login status` or `claude auth status`. If needed, use `codex login` or `claude auth login` in your terminal.
+
+Using the Homebrew sample above, choose one of the following commands. You can substitute your own YAML path for `"$sample"`.
+
+```sh
+kubemask ask "$sample" --provider codex --send
+kubemask ask "$sample" --provider claude --send
+```
+
+Review the fictional prompt and type `yes` to continue. Omit `--send` to preview without starting either CLI. Leave `--model` out to use the client's default model. To keep the response fictional too, add `--masked`.
+
+The [Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) and [Claude Code](https://code.claude.com/docs/en/headless) handle their own sign-ins and may send data to their services. Account limits and charges can apply. KubeMask only previews the text it supplies to the client. A client can add its own instructions, policies and metadata. See [privacy and security](SECURITY.md) for details.
+
+## Build from source
 
 With [Go](https://go.dev/dl/) 1.27.5 or newer, run the following from a terminal.
 
@@ -63,7 +95,7 @@ Omit the name flags when the selection is unambiguous. Names in command argument
 
 The CLI builds new objects, then reopens both serialized snapshots and checks the [selector semantics](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors). Original comments, extra resources, images, annotations, ports and environment variables are excluded from the generated YAML. The [privacy guide](SECURITY.md) explains what remains visible.
 
-## Ask a model
+## Direct API and Ollama providers
 
 First preview the destination and request body. This step makes no network request and reads no API key.
 
@@ -80,12 +112,14 @@ If Ollama is running with that model installed, add `--send`. Review the exact n
 | Provider | API | Credential |
 |---|---|---|
 | `demo` (default) | Offline selector comparison | None |
+| `codex` | Local `codex exec` | Codex CLI sign-in |
+| `claude` | Local `claude --print` | Claude Code sign-in |
 | `ollama` | [Chat](https://docs.ollama.com/api/chat) at `127.0.0.1:11434` | None |
 | `openai` | [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) with `store: false` | `OPENAI_API_KEY` |
 | `anthropic` | [Messages](https://platform.claude.com/docs/en/api/messages/create) | `ANTHROPIC_API_KEY` |
 | `gemini` | [Generate content](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) | `GEMINI_API_KEY` |
 
-For cloud providers, set the relevant credential in your environment and supply a model ID available to your account. Normal API charges and provider data policies may apply. The model ID is sent as supplied. Check where your Ollama server processes the selected model.
+For the direct OpenAI, Anthropic and Gemini APIs, set the relevant credential in your environment and supply a model ID available to your account. Normal API charges and provider data policies may apply. The model ID is sent as supplied. The `openai` and `anthropic` API options are separate from the `codex` and `claude` CLI options. Check where your Ollama server processes the selected model.
 
 **What leaves your machine?** The request includes a fixed question, a fictional diagnosis and the two fictional snapshots. KubeMask keeps the mapping in memory for one invocation. It replaces recognized aliases in the response locally, once. The program displays the verified result and the model's unverified commentary separately. Models may change a name, omit it or make an incorrect inference.
 
