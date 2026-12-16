@@ -19,6 +19,8 @@ KubeMask gives each value its own alias and builds two small examples on your ma
 
 **Offline by default.** You can inspect both examples or get a local explanation without a cluster, kubeconfig or AI account. [Install with Homebrew](#install-with-homebrew) or [build from source](#build-from-source).
 
+**Kubernetes access is read-only.** Only [`inspect --live`](#optional-read-only-collection) contacts the Kubernetes API. KubeMask never applies generated YAML, edits labels, scales workloads or runs commands inside Pods.
+
 ## What happens when you ask an AI provider?
 
 <p align="center">
@@ -137,7 +139,18 @@ Missing optional evidence in a file is `not_supplied`. Live reads distinguish `n
   --workloads --endpoints --output json
 ```
 
-Only `inspect --live` invokes kubectl. Both context and namespace/name are mandatory. The default live reads need get access to that Service and list access to namespace Pods. Add `--workloads` to list Deployments, StatefulSets, DaemonSets and ReplicaSets, or `--endpoints` to list EndpointSlices filtered by Service label. A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Add `--repeat-after 5s` to collect once more after a delay of one second to one minute. The report shows the latest counts, both UTC collection times and whether the aggregate evidence changed. A swap between two Pods can leave the counts unchanged. The exit policy uses the latest result.
+Live inspection is read-only. KubeMask runs only `kubectl get` against the context and namespace you specify. Both `--context` and `--service namespace/name` are required. Kubernetes uses HTTP `GET` for both [reading a single object and listing a collection](https://kubernetes.io/docs/reference/access-authn-authz/authorization/#request-verb-resource). The [collector](internal/kube/collect.go) needs only these resource permissions in the selected namespace.
+
+| When | Resources | Kubernetes RBAC verb |
+| --- | --- | --- |
+| Every live inspection | The named Service | `get` |
+| Every live inspection | All Pods in that namespace, including near misses | `list` |
+| With `--workloads` | Deployments, StatefulSets, DaemonSets and ReplicaSets in `apps` | `list` |
+| With `--endpoints` | EndpointSlices in `discovery.k8s.io`, filtered by the Service name label | `list` |
+
+KubeMask never requests Secrets, executes commands in Pods or writes to the Kubernetes API. Kubectl may also read API discovery information. Use trusted kubeconfigs and authentication plugins. Read-only access can still expose sensitive Pod fields to the local process. Live inspection prints an aggregate report and cannot send a request to an AI provider.
+
+A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Add `--repeat-after 5s` to repeat the same read-only requests once after a delay of one second to one minute. The report shows the latest counts, both UTC collection times and whether the aggregate evidence changed. A swap between two Pods can leave the counts unchanged. The exit policy uses the latest result.
 
 KubeMask limits each kubectl response to 32 MiB and each collection to two minutes. The projected objects must still fit the input limits below. See [collector privacy](SECURITY.md#live-inspection).
 
