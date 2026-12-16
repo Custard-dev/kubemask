@@ -14,12 +14,14 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/wonderg/kubemask/internal/eks"
 	"github.com/wonderg/kubemask/internal/kube"
 	"github.com/wonderg/kubemask/pkg/kubemask"
 )
 
 func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
-	var live, fail bool
+	var live, fail, diagnose bool
+	var aws eks.Options
 	var options kube.CollectOptions
 	var contextName, format string
 	var repeat time.Duration
@@ -33,6 +35,12 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 	f.BoolVar(&options.Workloads, "workloads", false, "also list workload templates and ReplicaSets with --live")
 	f.BoolVar(&options.Endpoints, "endpoints", false, "also list Service EndpointSlices with --live")
 	f.BoolVar(&options.Events, "events", false, "summarize related Kubernetes Warning Events with --live")
+	f.BoolVar(&diagnose, "diagnose", false, "explain backend health from supplied or live container status")
+	f.BoolVar(&aws.Enabled, "eks", false, "also read AWS EKS cluster and managed add-on health with --live")
+	f.StringVar(&aws.Profile, "aws-profile", "", "explicit AWS profile for --eks")
+	f.StringVar(&aws.Region, "aws-region", "", "explicit AWS region for --eks")
+	f.StringVar(&aws.Cluster, "eks-cluster", "", "explicit EKS cluster name for --eks")
+	f.BoolVar(&aws.NodeGroups, "eks-nodegroups", false, "also read assigned Nodes and linked managed groups with --eks")
 	c.RunE = func(cmd *cobra.Command, args []string) error {
 		if format != "text" && format != "json" {
 			return errors.New("choose --output text or json")
@@ -40,9 +48,18 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 		if opts.Pod != "" {
 			return errors.New("inspect compares all supplied Pods, omit --pod")
 		}
+		if err := aws.Validate(live); err != nil {
+			return err
+		}
+		inspect := kubemask.Inspect
+		if diagnose || aws.Enabled {
+			inspect = kubemask.Diagnose
+		}
 		var report inspection
 		var err error
 		if live {
+			options.Diagnose = diagnose || aws.Enabled
+			options.Nodes = aws.NodeGroups
 			if *file != "" || len(args) != 0 {
 				return errors.New("do not combine --live and file input")
 			}
@@ -54,7 +71,7 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 				if err != nil {
 					return inspection{}, err
 				}
-				r, err := kubemask.Inspect(collection.Input, opts.Service)
+				r, err := inspect(collection.Input, opts.Service)
 				if err != nil {
 					return inspection{}, err
 				}
@@ -65,7 +82,12 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 				if r.EndpointSlices.Status == "not_supplied" {
 					r.EndpointSlices.Status = collection.Slices
 				}
-				return inspection{Report: r, Events: collection.Events}, nil
+				snapshot := inspection{Report: r, Events: collection.Events}
+				if aws.Enabled {
+					snapshot.EKS = eks.Inspect(cmd.Context(), aws, contextName, collection.Nodes)
+				}
+				snapshot.explain()
+				return snapshot, nil
 			})
 			if err != nil {
 				return err
@@ -83,10 +105,11 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 				return err
 			}
 			defer closeInput()
-			report.Report, err = kubemask.Inspect(in, opts.Service)
+			report.Report, err = inspect(in, opts.Service)
 			if err != nil {
 				return err
 			}
+			report.explain()
 		}
 		out := cmd.OutOrStdout()
 		if format == "json" {
@@ -134,6 +157,9 @@ func openInput(file string, stdin io.Reader) (io.Reader, func(), error) {
 // aggregated evidence, never the timestamps or raw object identities.
 type inspection struct {
 	kubemask.Report
+	Findings    []finding          `json:"findings,omitempty"`
+	EKS         *eks.Report        `json:"eks,omitempty"`
+	Privacy     string             `json:"privacy,omitempty"`
 	Events      *kube.EventSummary `json:"events,omitempty"`
 	CollectedAt []string           `json:"collectedAt,omitempty"`
 	Comparison  string             `json:"comparison,omitempty"`
@@ -227,6 +253,7 @@ func printReport(out io.Writer, r inspection) error {
 	default:
 		text += "Pod selector comparison does not apply to this Service.\n"
 	}
+	text += diagnosticText(r)
 	_, err := io.WriteString(out, text)
 	return err
 }

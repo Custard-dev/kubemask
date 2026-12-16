@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,10 +19,11 @@ type Collection struct {
 	Input             io.Reader
 	Templates, Slices string
 	Events            *EventSummary
+	Nodes             []string `json:"-"`
 }
 
 // CollectOptions enables additional read-only evidence groups.
-type CollectOptions struct{ Workloads, Endpoints, Events bool }
+type CollectOptions struct{ Workloads, Endpoints, Events, Diagnose, Nodes bool }
 
 var label = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
@@ -124,6 +126,27 @@ func Collect(ctx context.Context, cluster, service string, options CollectOption
 	if ctx.Err() != nil {
 		return Collection{}, ctx.Err()
 	}
+	// Node names are private join keys and never enter the projected List.
+	svcSpec := svc[0].Spec
+	for i := range objects {
+		o := &objects[i]
+		matchingPod := o.Kind == "Pod" && svcSpec.Type != "ExternalName" && len(svcSpec.Selector) > 0 && selected(svcSpec.Selector, o.Metadata.Labels)
+		if options.Nodes && matchingPod && o.Spec.NodeName != "" {
+			result.Nodes = append(result.Nodes, o.Spec.NodeName)
+		}
+		o.Spec.NodeName = ""
+		if !options.Diagnose || (!matchingPod && o.Kind != "Deployment") {
+			o.Metadata.Generation = 0
+			o.Status.Observed = 0
+			o.Status.Regular = nil
+			o.Status.Init = nil
+			for j := range o.Status.Conditions {
+				o.Status.Conditions[j].Reason = ""
+			}
+		}
+	}
+	slices.Sort(result.Nodes)
+	result.Nodes = slices.Compact(result.Nodes)
 	data, err := json.Marshal(struct {
 		APIVersion string   `json:"apiVersion"`
 		Kind       string   `json:"kind"`

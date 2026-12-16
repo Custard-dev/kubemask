@@ -12,6 +12,7 @@ import (
 // Report is an identifier-free summary for one Service. Optional counts
 // should only be interpreted together with their evidence status.
 type Report struct {
+	Diagnosis      *Diagnosis  `json:"diagnosis,omitempty"`
 	SchemaVersion  string      `json:"schemaVersion"`
 	Scope          string      `json:"scope"`
 	Selection      Selection   `json:"selection"`
@@ -149,6 +150,15 @@ func (a analysis) choose(pod string, policy Changes) (difference, error) {
 // Inspect returns aggregate evidence about supplied objects. Identifiers,
 // labels and any raw input stay out of the report.
 func Inspect(input io.Reader, service string) (Report, error) {
+	return inspect(input, service, false)
+}
+
+// Diagnose adds container and rollout evidence to an offline inspection.
+func Diagnose(input io.Reader, service string) (Report, error) {
+	return inspect(input, service, true)
+}
+
+func inspect(input io.Reader, service string, diagnose bool) (Report, error) {
 	s, err := parse(input, true)
 	if err != nil {
 		return Report{}, err
@@ -183,6 +193,9 @@ func Inspect(input io.Reader, service string) (Report, error) {
 		}
 	}
 	s.evidence(&r, a)
+	if diagnose {
+		r.Diagnosis = s.diagnose(a)
+	}
 	return r, nil
 }
 

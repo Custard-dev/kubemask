@@ -16,6 +16,7 @@ type Object struct {
 
 // Metadata identifies an object and its labels and ownership within the input.
 type Metadata struct {
+	Generation        int64             `json:"generation,omitempty"`
 	Namespace         string            `json:"namespace,omitempty"`
 	Name              string            `json:"name,omitempty"`
 	UID               string            `json:"uid,omitempty"`
@@ -32,6 +33,7 @@ type Owner struct {
 
 // Spec holds selector, port and workload fields used by the inspector.
 type Spec struct {
+	NodeName   string         `json:"nodeName,omitempty"`
 	Type       string         `json:"type,omitempty"`
 	Selector   map[string]any `json:"selector,omitempty"`
 	Publish    bool           `json:"publishNotReadyAddresses,omitempty"`
@@ -46,13 +48,17 @@ type Spec struct {
 
 // Status captures Pod health and the desired size of a DaemonSet.
 type Status struct {
-	Phase      string      `json:"phase,omitempty"`
-	Conditions []Condition `json:"conditions,omitempty"`
-	Desired    *int        `json:"desiredNumberScheduled,omitempty"`
+	Observed   int64             `json:"observedGeneration,omitempty"`
+	Regular    []ContainerStatus `json:"containerStatuses,omitempty"`
+	Init       []ContainerStatus `json:"initContainerStatuses,omitempty"`
+	Phase      string            `json:"phase,omitempty"`
+	Conditions []Condition       `json:"conditions,omitempty"`
+	Desired    *int              `json:"desiredNumberScheduled,omitempty"`
 }
 
 // Condition represents one named Kubernetes status condition.
 type Condition struct {
+	Reason string `json:"reason,omitempty"`
 	Type   string `json:"type"`
 	Status string `json:"status"`
 }
@@ -83,4 +89,23 @@ type Endpoint struct {
 		Kind string `json:"kind,omitempty"`
 		UID  string `json:"uid,omitempty"`
 	} `json:"targetRef,omitzero"`
+}
+
+// ContainerStatus excludes names, messages, image references and container IDs.
+type ContainerStatus struct {
+	Ready    *bool          `json:"ready,omitempty"`
+	Restarts int32          `json:"restartCount,omitempty"`
+	State    ContainerState `json:"state,omitzero"`
+	Last     ContainerState `json:"lastState,omitzero"`
+}
+
+// ContainerState includes just enough information to separate history from current symptoms.
+type ContainerState struct {
+	Waiting *struct {
+		Reason string `json:"reason"`
+	} `json:"waiting,omitempty"`
+	Terminated *struct {
+		Reason   string `json:"reason"`
+		ExitCode *int32 `json:"exitCode,omitempty"`
+	} `json:"terminated,omitempty"`
 }

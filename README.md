@@ -53,7 +53,7 @@ From v0.2.0, each [release](https://github.com/wonderg/kubemask/releases/latest)
 ```sh
 gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
   --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
-  --source-ref refs/tags/v0.4.0 --deny-self-hosted-runners
+  --source-ref refs/tags/v0.5.0 --deny-self-hosted-runners
 ```
 
 Use the tag matching your downloaded release. See the [verification guide](SECURITY.md#verify-a-release) for checking archives and understanding the scope of each check.
@@ -139,7 +139,7 @@ Missing optional evidence in a file is `not_supplied`. Live reads distinguish `n
   --workloads --endpoints --events --output json
 ```
 
-Live inspection is read-only. KubeMask runs only `kubectl get` against the context and namespace you specify. Both `--context` and `--service namespace/name` are required. Kubernetes uses HTTP `GET` for both [reading a single object and listing a collection](https://kubernetes.io/docs/reference/access-authn-authz/authorization/#request-verb-resource). The [collector](internal/kube/collect.go) needs only these resource permissions in the selected namespace.
+Live inspection is read-only. KubeMask uses only `kubectl get` for Kubernetes API reads. The optional [EKS checks](#optional-amazon-eks-health) also read the local context and can look up individual cluster-scoped Nodes when explicitly requested. Both `--context` and `--service namespace/name` are required. Kubernetes uses HTTP `GET` for both [reading a single object and listing a collection](https://kubernetes.io/docs/reference/access-authn-authz/authorization/#request-verb-resource). The [collector](internal/kube/collect.go) uses the following namespace permissions.
 
 | When | Resources | Kubernetes RBAC verb |
 | --- | --- | --- |
@@ -172,6 +172,41 @@ Each retained Event counts once, even when Kubernetes groups repeated occurrence
 - `unavailable` means the Event read failed or returned an incomplete or invalid list. Check namespace Event list permissions. Other evidence remains usable.
 
 Check the template status separately when using `--workloads`. If that read fails, only Service and Pod warnings are eligible. `--repeat-after` compares the latest aggregate counts and reasons. Changes to a message or the occurrence count of a single Event do not change that summary.
+
+### Diagnose backend health
+
+In v0.5.0+, `--diagnose` summarizes regular and init containers for active Pods that match the Service. It uses the same Pod data as inspection. Run it on a supplied file offline, or add it to a live inspection. Use `--workloads` for Deployment progress, `--endpoints` for endpoint readiness and `--events` for related warnings.
+
+```sh
+kubemask inspect examples/list.yaml --diagnose
+kubemask inspect --live --context lab --service checkout-prod/payments-api \
+  --diagnose --workloads --endpoints --events -o json
+```
+
+Look at `diagnosis.regular` and `diagnosis.init` for observed container counts, readiness, restarts, waiting and termination reasons. A Pod with two waiting containers contributes two container observations and one `affectedPods` count. This count includes waiting containers during startup and current failed terminations. Successful init completion, prior terminations and restart history alone do not mark a Pod as affected. A previous `OOMKilled` is historical evidence. Check current status before inferring memory pressure. Missing status and unknown readiness are reported separately.
+
+`findings` lists direct symptoms first, followed by contextual evidence and a read-only next check for each finding. A deployment counts as stalled only when the controller has observed the current generation and reports `Progressing=False` with `ProgressDeadlineExceeded`. A generic Event reason cannot establish an image pull failure. Reports include a local privacy summary. Omit the new flags to retain the original output. Existing exit policies are unchanged.
+
+### Optional Amazon EKS health
+
+Use a trusted AWS CLI with existing credentials. `--eks` enables diagnosis and requires an explicit profile, Region and cluster. Only this option enables EKS diagnostics. A kubeconfig authentication plugin may still use AWS to authenticate ordinary Kubernetes reads.
+
+```sh
+kubemask inspect --live --context lab --service checkout-prod/payments-api \
+  --eks --aws-profile example --aws-region us-east-1 --eks-cluster lab
+```
+
+| Evidence | Additional read access | If unavailable |
+| --- | --- | --- |
+| Cluster | `eks:DescribeCluster` | Keep Kubernetes results. Skip other EKS reads. |
+| Managed VPC CNI, CoreDNS, kube-proxy and EBS CSI | `eks:ListAddons`, `eks:DescribeAddon` | Report the read status. `not_managed` only means the add-on was absent from a complete managed list. |
+| Optional `--eks-nodegroups` | Kubernetes `get` on individual Nodes, then `eks:DescribeNodegroup` for linked managed groups | Report missing mapping or access. Never infer a group for an unassigned Pod. |
+
+The CLI uses `kubectl config view --minify` locally to compare the selected context's HTTPS server with the EKS endpoint. A mismatch, including an alternate proxy URL, suppresses AWS findings. The CLI leaves kubeconfig unchanged. No account or Region scans run.
+
+Each sample allows up to two add-on pages, four add-on descriptions, six distinct assigned Nodes and four groups linked by the `eks.amazonaws.com/nodegroup` label. EKS enrichment has a separate 60-second budget, a 12-second limit per command and a 2 MiB response limit per command. Repeating an inspection repeats those reads. Check `limited`, `unmapped`, `denied`, `expired`, `invalid_token`, `authentication_failed`, `timeout` or `unavailable` before interpreting counts. For an invalid token, check the selected profile and its validity in that Region.
+
+Read the infrastructure section separately. A degraded VPC CNI add-on alongside a Pod sandbox warning is a reason to investigate networking. It does not prove subnet exhaustion. Only fixed health categories and issue counts appear. Unknown issue codes become `Other`. No cluster-side installation or resource creation is needed.
 
 ### Additional examples with explicit change limits
 
