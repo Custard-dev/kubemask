@@ -23,6 +23,12 @@ KubeMask gives each value its own alias and builds two small examples on your ma
 
 **Kubernetes access is read-only.** Only [`inspect --live`](#optional-read-only-collection) contacts the Kubernetes API. KubeMask never applies generated YAML, edits labels, scales workloads or runs commands inside Pods.
 
+## Watch the offline chat demo
+
+[![KubeMask finds a selector mismatch, exports a compact prompt with a token estimate and restores the sample labels in a simulated reply.](assets/chat.gif)](assets/chat.gif)
+
+The [VHS recording](assets/chat.tape) uses the [fictional payments example](examples/input.yaml) and a scripted reply. It runs entirely offline. [Try the browser chat steps](#copy-a-prompt-into-a-browser-chat).
+
 ## What happens when you ask an AI provider?
 
 <p align="center">

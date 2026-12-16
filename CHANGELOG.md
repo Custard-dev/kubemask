@@ -4,6 +4,10 @@
 
 ## [Unreleased](https://github.com/wonderg/kubemask/compare/v0.6.0...main)
 
+### Added
+
+- Watch the [offline chat demo](assets/chat.gif) in the README or replay it from the included VHS tape with the fictional sample.
+
 ## [v0.6.0](https://github.com/wonderg/kubemask/releases/tag/v0.6.0) — 2026-12-16
 
 ### Added
