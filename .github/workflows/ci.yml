@@ -43,8 +43,6 @@ jobs:
           actionlint
           shellcheck scripts/*.sh
           zizmor --offline --format github .github/workflows
-      - name: Check Python verification scripts
-        run: ruff check --isolated --no-cache --select E4,E7,E9,F,B --output-format=github scripts
       - name: Check Go code and tests
         run: golangci-lint run ./...
 
@@ -67,12 +65,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Test build and coverage scripts
-        run: python3 -B -m unittest discover -s scripts -v
+      - name: Test the standard-library CI tools
+        run: GOPROXY=off go test ./internal/ci
       - name: Verify upstream signatures and source files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/verify_sources.py
+        run: GOPROXY=off go run ./internal/ci verify-sources
       - name: Check formatting and module integrity
         run: |
           test -z "$(gofmt -l cmd internal pkg)"
@@ -89,7 +87,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B scripts/coverage_review.py "$RUNNER_TEMP/coverage.out" "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: go run ./internal/ci coverage "$RUNNER_TEMP/coverage.out" "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Fuzz selector inputs
         run: go test -run='^$' -fuzz='^FuzzReproduce$' -fuzztime=15s -parallel=2 ./pkg/kubemask
       - name: Check source for known vulnerabilities

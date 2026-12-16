@@ -21,14 +21,13 @@ See [SECURITY.md](SECURITY.md) for private reporting.
 
 ## Pull request checks
 
-The `lint` job checks Go, Python, shell scripts and GitHub Actions. CI verifies the SHA-256 digest of each linter archive before running it. See [the installer](scripts/install-ci-linters.sh) for the exact versions. On your machine, install the tools for your platform and run these commands from the repository root.
+The `lint` job checks Go, shell scripts and GitHub Actions. CI verifies the SHA-256 digest of each linter archive before running it. See [the installer](scripts/install-ci-linters.sh) for the exact versions. On your machine, install the tools for your platform and run these commands from the repository root.
 
 ```sh
 golangci-lint run ./...
 actionlint
 shellcheck scripts/*.sh
 zizmor --offline .github/workflows
-ruff check --isolated --no-cache --select E4,E7,E9,F,B scripts
 ```
 
 The `test` job checks all six provider previews with synthetic data. It also fuzzes the selector logic for 15 seconds. To reproduce that step, run `go test -run='^$' -fuzz='^FuzzReproduce$' -fuzztime=15s -parallel=2 ./pkg/kubemask`.
@@ -39,16 +38,18 @@ To check your committed changes locally, run the following with an up-to-date `o
 
 ```sh
 go test -race -coverprofile=coverage.out ./...
-python3 -B scripts/coverage_review.py coverage.out "$(git merge-base origin/main HEAD)"
+go run ./internal/ci coverage coverage.out "$(git merge-base origin/main HEAD)"
 ```
 
 ## Supply chain checks
 
-Use the exact Go toolchain from `go.mod`, Python 3.10+ and an authenticated GitHub CLI. Check any module change against the upstream source before updating `scripts/sources.json`. Keep the release tag, exact commit and checksum changes together. A missing signature blocks the change.
+Use the exact Go toolchain from `go.mod` and an authenticated GitHub CLI. The checks in `internal/ci` use only the Go standard library. Run them from the repository root. The verifier downloads each pinned module into an isolated cache for comparison with the signed upstream source.
+
+Check any module change against the upstream source before updating `scripts/sources.json`. Keep the release tag, exact commit and checksum changes together. A missing signature blocks the change.
 
 ```sh
-python3 -B -m unittest discover -s scripts
-python3 -B scripts/verify_sources.py
+GOPROXY=off go test ./internal/ci
+GOPROXY=off go run ./internal/ci verify-sources
 go mod download
 go mod verify
 ```

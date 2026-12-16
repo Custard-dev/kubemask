@@ -21,5 +21,5 @@ for os in darwin linux; do
   done
 done
 rmdir "$work"
-python3 -B scripts/verify_dist.py "$dest" "$version"
+go run ./internal/ci verify-dist "$dest" "$version"
 (cd "$dest" && shasum -a 256 kubemask_*.tar.gz sbom.cdx.json > checksums.txt)
