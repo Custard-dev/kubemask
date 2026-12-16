@@ -4,6 +4,8 @@
 
 <h1 align="center">KubeMask</h1>
 
+<p align="center"><strong>KubeMask is your privacy layer between AI assistants and Kubernetes</strong></p>
+
 [![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
 
