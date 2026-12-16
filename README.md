@@ -1,10 +1,7 @@
-<p align="center">
-  <a href="assets/kubemask.svg"><img src="assets/kubemask.png" width="154" height="154" alt="KubeMask, a cube wearing a diving mask and snorkel"></a>
-</p>
+# KubeMask
 
-<h1 align="center">KubeMask</h1>
-
-<p align="center"><strong>KubeMask is your privacy layer between AI assistants and Kubernetes</strong></p>
+<a href="assets/kubemask.svg"><img align="left" src="assets/kubemask.png" width="108" height="108" alt="KubeMask, a cube wearing a diving mask and snorkel"></a>
+**KubeMask is your privacy layer between AI assistants and Kubernetes**
 
 [![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
