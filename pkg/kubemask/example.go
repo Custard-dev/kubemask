@@ -12,8 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-	"k8s.io/apimachinery/pkg/labels"
+	"github.com/goccy/go-yaml"
 )
 
 // Example holds the verified YAML pair. The reverse mapping lives only
@@ -82,8 +81,8 @@ func generate(original difference, id string) (Example, error) {
 		values[value] = a
 		return a
 	}
-	svc := resource{svcName, ns, labels.Set{}}
-	pod := resource{podName, ns, labels.Set{}}
+	svc := resource{svcName, ns, map[string]string{}}
+	pod := resource{podName, ns, map[string]string{}}
 	var mismatchKey string
 	for i, key := range slices.Sorted(maps.Keys(original.service.fields)) {
 		k := "key-" + id + "-" + strconv.Itoa(i+1)
@@ -115,8 +114,7 @@ func generate(original difference, id string) (Example, error) {
 // sensitive fields afterward.
 func render(svc, pod resource) (string, error) {
 	var b strings.Builder
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
+	enc := yaml.NewEncoder(&b, yaml.Indent(2), yaml.IndentSequence(true))
 	objects := []map[string]any{
 		{"apiVersion": "v1", "kind": "Service", "metadata": map[string]string{"name": svc.name, "namespace": svc.ns},
 			"spec": map[string]any{"selector": svc.fields, "ports": []map[string]int{{"port": 80}}}},
@@ -145,6 +143,6 @@ func verified(data string, svc, pod resource, wantKey string) bool {
 	if a.ns != b.ns || !maps.Equal(a.fields, svc.fields) || !maps.Equal(b.fields, pod.fields) {
 		return false
 	}
-	matches := labels.SelectorFromSet(a.fields).Matches(b.fields)
+	matches := matches(a.fields, b.fields)
 	return matches == (wantKey == "") && differentKey(a, b) == wantKey
 }

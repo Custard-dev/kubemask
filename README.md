@@ -26,6 +26,18 @@ kubemask ask "$sample"
 
 To update, run `brew upgrade wonderg/tap/kubemask`. [Release archives and checksums](https://github.com/wonderg/kubemask/releases/latest) are available for manual installation.
 
+## Verify your installation
+
+From v0.2.0, each [release](https://github.com/wonderg/kubemask/releases/latest) includes signed build provenance, checksums and a CycloneDX inventory of linked Go modules. CI verifies the pinned upstream commit signatures and module contents before publishing.
+
+```sh
+gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
+  --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
+  --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
+```
+
+Use the tag matching your downloaded release. See the [verification guide](SECURITY.md#verify-a-release) for checking archives and understanding the scope of each check.
+
 ## Use your Codex or Claude Code login
 
 KubeMask can invoke the CLI you already use. You don't need to give KubeMask an API key. Check your sign-in with `codex login status` or `claude auth status`. If needed, use `codex login` or `claude auth login` in your terminal.

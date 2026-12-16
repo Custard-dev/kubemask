@@ -1,0 +1,18 @@
+{
+  "github.com/goccy/go-yaml": {
+    "version": "v1.19.2",
+    "commit": "92bc79cb5f685e999ad131473168fc45215d12d9"
+  },
+  "github.com/inconshreveable/mousetrap": {
+    "version": "v1.1.0",
+    "commit": "4e8053ee7ef85a6bd26368364a6d27f1641c1d21"
+  },
+  "github.com/spf13/cobra": {
+    "version": "v1.10.2",
+    "commit": "88b30ab89da2d0d0abb153818746c5a2d30eccec"
+  },
+  "github.com/spf13/pflag": {
+    "version": "v1.0.10",
+    "commit": "0491e5702ad2bb108bc519a5221bcc0f52aa9564"
+  }
+}

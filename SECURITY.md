@@ -1,5 +1,45 @@
 # Privacy and security
 
+## Verify a release
+
+Starting with v0.2.0, GitHub Actions signs [build provenance](https://docs.github.com/en/actions/concepts/security/artifact-attestations) for the release archives, the executables inside them, the checksum list and the CycloneDX inventory. This uses the GitHub-hosted CI identity through Sigstore. The signed statement ties each file digest to a source commit and workflow.
+
+After installing from Homebrew, use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to check the installed executable. Set the tag to the version you installed.
+
+```sh
+tag=v0.2.0
+gh attestation verify "$(command -v kubemask)" \
+  --repo wonderg/kubemask \
+  --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
+  --source-ref "refs/tags/$tag" --deny-self-hosted-runners
+```
+
+To verify the published files before extracting anything, run these commands from a new directory. You can also pin the reviewed Git commit with `--source-digest <full-commit-sha>`.
+
+```sh
+set -e
+tag=v0.2.0
+gh release download "$tag" --repo wonderg/kubemask
+for file in *.tar.gz checksums.txt sbom.cdx.json; do
+  gh attestation verify "$file" --bundle provenance.jsonl \
+    --repo wonderg/kubemask \
+    --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
+    --source-ref "refs/tags/$tag" --deny-self-hosted-runners
+done
+shasum -a 256 -c checksums.txt
+```
+
+Stop if verification fails. Homebrew checks the archive's SHA-256 digest. The commands above additionally verify the build identity. The attestations do not provide Apple Developer ID signing or notarization.
+
+## What the library checks establish
+
+1. **Upstream identity.** [The source policy](scripts/sources.json) pins every direct and indirect requirement to its exact version and Git commit. CI checks the release tag still points to that commit, requires a [GitHub-verified commit signature](https://docs.github.com/en/rest/git/commits#get-a-commit), and checks every file shipped in the module archive against the Git tree. It rejects missing evidence, moved tags and module replacements.
+2. **Module integrity.** A separate download with an empty module cache and no project checksum file forces Go to consult [its signed checksum database](https://go.dev/ref/mod#checksum-database). Both the module source and `go.mod` sums must match the committed `go.sum`. The build also runs `go mod verify`.
+3. **Binary contents.** For each target, CI checks the actual Go build information, including every linked module's name, version and checksum, the expected Go toolchain, platform, Git revision, clean working tree and disabled cgo. It compares the bytes in the archive with the checked executable. `sbom.cdx.json` records the common linked Go module set and source references.
+4. **Known vulnerabilities.** CI runs `govulncheck` on the source and all four binaries, including a weekly rescan. Pull requests also run dependency review. The repository uses CodeQL, Dependabot alerts, secret scanning and push protection.
+
+The upstream check trusts GitHub's signature verification and the reviewed repository and commit pins. A release commit can bear a GitHub signature. This does not require each maintainer to sign a Go module ZIP personally. The policy covers Go application modules. The Go standard library is identified by its toolchain version. CI tools, operating system components and optional locally installed provider CLIs are outside that dependency list. A verified origin does not guarantee safe code.
+
 ## Before sharing
 
 KubeMask generates an example of a specific selector error. Review the generated files before sharing them. Their structure reveals that a Service and Pod exist, the number of selector conditions, equality between values and the nature of the mismatch.

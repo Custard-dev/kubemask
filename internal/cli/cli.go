@@ -27,7 +27,7 @@ func New() *cobra.Command { return newCommand(environment{getenv: os.Getenv}) }
 func newCommand(env environment) *cobra.Command {
 	root := &cobra.Command{
 		Use: "kubemask", Short: "Share a Kubernetes selector mismatch using fictional resources",
-		SilenceUsage: true, SilenceErrors: true, Version: "0.1.0",
+		SilenceUsage: true, SilenceErrors: true, Version: "0.2.0",
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var opts kubemask.Options
