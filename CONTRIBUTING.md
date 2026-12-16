@@ -21,6 +21,8 @@ go build -o kubemask ./cmd/kubemask
 
 Tests use local fixtures and stub HTTP transports and temporary stand-ins for the Codex and Claude Code executables. No provider credentials or running cluster are needed.
 
+Run `go test -count=1 -run '^TestSyntheticRollout' ./internal/cli` to check a selector change, denied reads and prompt privacy. A temporary `kubectl` returns fictional objects from `internal/cli/testdata/rollout.json` and 250 generated Pods. Use invented data for new cases. Keep cluster exports out of fixtures, even after redaction.
+
 For a new diagnostic, include a failing example, a control that changes the smallest relevant field and an inconclusive case. Verify that the output preserves the intended condition after parsing the generated YAML again. Add exclusion tests for unrelated data in output, diagnostics and provider payloads.
 
 See [SECURITY.md](SECURITY.md) for private reporting.

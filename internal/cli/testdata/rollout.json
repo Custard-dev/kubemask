@@ -1,0 +1,120 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1", "kind": "Service",
+      "metadata": {"namespace": "fiction-lab", "name": "fiction-cart", "uid": "fiction-svc"},
+      "spec": {
+        "selector": {"app": "fiction-cart", "track": "fiction-blue"},
+        "clusterIP": "192.0.2.10",
+        "ports": [{"name": "fiction-web", "protocol": "TCP", "port": 80, "targetPort": "fiction-http"}]
+      }
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "Deployment",
+      "metadata": {"namespace": "fiction-lab", "name": "fiction-cart", "uid": "fiction-deploy", "generation": 7},
+      "spec": {
+        "replicas": 2,
+        "selector": {"matchLabels": {"app": "fiction-cart"}},
+        "template": {
+          "metadata": {"labels": {"app": "fiction-cart", "track": "fiction-green"}},
+          "spec": {"containers": [{"name": "fiction-main", "image": "registry.example.invalid/cart:v2"}]}
+        }
+      },
+      "status": {
+        "observedGeneration": 7, "readyReplicas": 1,
+        "conditions": [{"type": "Progressing", "status": "False", "reason": "ProgressDeadlineExceeded", "message": "fiction-controller-detail"}]
+      }
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "ReplicaSet",
+      "metadata": {
+        "namespace": "fiction-lab", "name": "fiction-rs", "uid": "fiction-rs",
+        "ownerReferences": [{"kind": "Deployment", "name": "fiction-cart", "controller": true, "uid": "fiction-deploy"}]
+      },
+      "spec": {"template": {"metadata": {"labels": {"app": "fiction-cart", "track": "fiction-green"}}}}
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": {
+        "namespace": "fiction-lab", "name": "fiction-ready", "uid": "fiction-a",
+        "labels": {"app": "fiction-cart", "track": "fiction-green", "pod-template-hash": "12345"},
+        "annotations": {"example.invalid/contact": "owner@example.invalid"},
+        "ownerReferences": [{"kind": "ReplicaSet", "name": "fiction-rs", "controller": true, "uid": "fiction-rs"}]
+      },
+      "spec": {
+        "nodeName": "fiction-node",
+        "containers": [{
+          "name": "fiction-main", "image": "registry.example.invalid/cart:v2",
+          "ports": [{"name": "fiction-http", "containerPort": 8080}],
+          "env": [{"name": "FICTION_TOKEN", "value": "fiction-env-value"}]
+        }]
+      },
+      "status": {
+        "phase": "Running", "podIP": "192.0.2.21",
+        "conditions": [{"type": "Ready", "status": "True"}],
+        "containerStatuses": [{"name": "fiction-main", "ready": true, "restartCount": 0, "state": {"running": {}}}]
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": {
+        "namespace": "fiction-lab", "name": "fiction-retry", "uid": "fiction-b",
+        "labels": {"app": "fiction-cart", "track": "fiction-green"},
+        "ownerReferences": [{"kind": "ReplicaSet", "name": "fiction-rs", "controller": true, "uid": "fiction-rs"}]
+      },
+      "spec": {
+        "containers": [{"name": "fiction-main", "image": "registry.example.invalid/cart:v2"}],
+        "initContainers": [{"name": "fiction-sidecar", "restartPolicy": "Always", "ports": [{"name": "fiction-http", "containerPort": 8080}]}]
+      },
+      "status": {
+        "phase": "Running",
+        "conditions": [{"type": "Ready", "status": "False"}],
+        "initContainerStatuses": [{"ready": true, "state": {"running": {}}}],
+        "containerStatuses": [{
+          "ready": false, "restartCount": 4,
+          "state": {"waiting": {"reason": "CrashLoopBackOff", "message": "fiction-wait-detail"}},
+          "lastState": {"terminated": {"reason": "OOMKilled", "exitCode": 137}}
+        }]
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": {
+        "namespace": "fiction-lab", "name": "fiction-draining", "uid": "fiction-c",
+        "labels": {"app": "fiction-cart", "track": "fiction-green"},
+        "deletionTimestamp": "2025-01-02T03:04:05Z",
+        "ownerReferences": [{"kind": "ReplicaSet", "name": "fiction-rs", "controller": true, "uid": "fiction-rs"}]
+      },
+      "spec": {"containers": [{"name": "fiction-main", "ports": [{"name": "fiction-http", "containerPort": 8080}]}]},
+      "status": {"containerStatuses": [{"restartCount": 99, "state": {"waiting": {"reason": "ImagePullBackOff"}}}]}
+    },
+    {
+      "apiVersion": "discovery.k8s.io/v1", "kind": "EndpointSlice",
+      "metadata": {"namespace": "fiction-lab", "name": "fiction-v4", "labels": {"kubernetes.io/service-name": "fiction-cart"}},
+      "addressType": "IPv4", "ports": [{"name": "fiction-web", "port": 8080}],
+      "endpoints": [
+        {"addresses": ["192.0.2.21"], "conditions": {"ready": true}, "targetRef": {"kind": "Pod", "uid": "fiction-a"}},
+        {"addresses": ["192.0.2.22"], "conditions": {"ready": false}, "targetRef": {"kind": "Pod", "uid": "fiction-b"}},
+        {"addresses": ["192.0.2.23"], "conditions": {"ready": false, "terminating": true, "serving": true}, "targetRef": {"kind": "Pod", "uid": "fiction-c"}}
+      ]
+    },
+    {
+      "apiVersion": "discovery.k8s.io/v1", "kind": "EndpointSlice",
+      "metadata": {"namespace": "fiction-lab", "name": "fiction-v6", "labels": {"kubernetes.io/service-name": "fiction-cart"}},
+      "addressType": "IPv6", "ports": [{"name": "fiction-web", "port": 8080}],
+      "endpoints": [{"addresses": ["2001:db8::21"], "conditions": {"ready": true}, "targetRef": {"kind": "Pod", "uid": "fiction-a"}}]
+    },
+    {
+      "apiVersion": "events.k8s.io/v1", "kind": "Event", "metadata": {"namespace": "fiction-lab", "name": "fiction-backoff"},
+      "type": "Warning", "reason": "BackOff", "note": "fiction-warning-note", "series": {"count": 37},
+      "regarding": {"kind": "Pod", "namespace": "fiction-lab", "name": "fiction-retry", "uid": "fiction-b"}
+    },
+    {
+      "apiVersion": "events.k8s.io/v1", "kind": "Event", "metadata": {"namespace": "fiction-lab", "name": "fiction-stale"},
+      "type": "Warning", "reason": "FailedMount", "note": "fiction-old-warning",
+      "regarding": {"kind": "Pod", "namespace": "fiction-lab", "name": "fiction-retry", "uid": "fiction-deleted"}
+    }
+  ]
+}
