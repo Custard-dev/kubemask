@@ -40,6 +40,12 @@ Stop if verification fails. Homebrew checks the archive's SHA-256 digest. The co
 
 The upstream check trusts GitHub's signature verification and the reviewed repository and commit pins. A release commit can bear a GitHub signature. This does not require each maintainer to sign a Go module ZIP personally. The policy covers Go application modules. The Go standard library is identified by its toolchain version. CI tools, operating system components and optional locally installed provider CLIs are outside that dependency list. A verified origin does not guarantee safe code.
 
+## Live inspection
+
+File inspection is offline. The separate `inspect --live` command runs a trusted kubectl from PATH with your environment and explicit context. Use trusted kubeconfigs and authentication plugins. Kubectl receives full API responses, potentially including sensitive Pod fields. KubeMask decodes a limited set of fields in memory and prints aggregate counts. It suppresses kubectl stderr. Credentials, object names and context names may still be visible to local tools through process arguments, shell history or the Kubernetes client's own configuration and logs.
+
+Inspection has no provider or send flags. A report can reveal workload scale, selector structure and health observations, even without identifiers. Review before sharing. Missing-key and multi-change examples also reveal which fictional keys were absent or different.
+
 ## Before sharing
 
 KubeMask generates an example of a specific selector error. Review the generated files before sharing them. Their structure reveals that a Service and Pod exist, the number of selector conditions, equality between values and the nature of the mismatch.

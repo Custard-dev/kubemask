@@ -1,0 +1,236 @@
+package kubemask
+
+import (
+	"errors"
+	"io"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Report is an identifier-free summary for one Service. Optional counts
+// should only be interpreted together with their evidence status.
+type Report struct {
+	SchemaVersion  string      `json:"schemaVersion"`
+	Scope          string      `json:"scope"`
+	Selection      Selection   `json:"selection"`
+	Candidates     Candidates  `json:"candidates"`
+	Reproduction   string      `json:"reproduction"`
+	Templates      Templates   `json:"templates"`
+	EndpointSlices Slices      `json:"endpointSlices"`
+	NamedPorts     []NamedPort `json:"namedPorts"`
+}
+
+type Selection struct {
+	Status       string `json:"status"`
+	PodsExamined int    `json:"podsExamined"`
+	Matched      int    `json:"matched"`
+	Ready        int    `json:"activeReady"`
+	Unknown      int    `json:"unknownReadiness"`
+	Inactive     int    `json:"inactive"`
+}
+type Candidates struct {
+	OneValue      int     `json:"oneValue"`
+	OneMissingKey int     `json:"oneMissingKey"`
+	Multiple      int     `json:"multipleDifferences"`
+	Nearest       int     `json:"nearestDistance,omitempty"`
+	Ties          int     `json:"nearestPods"`
+	Groups        []Group `json:"groups"`
+}
+type Group struct {
+	Missing     int `json:"missingKeys"`
+	Different   int `json:"differentValues"`
+	Pods        int `json:"pods"`
+	Controllers int `json:"knownControllers"`
+}
+
+type difference struct {
+	service, pod resource
+	keys         []string
+	missing      int
+}
+
+// Use the same comparison for inspection, selection and round-trip checks.
+// Missing keys are distinct from keys present with the valid empty value.
+func compare(svc, pod resource) difference {
+	d := difference{service: svc, pod: pod}
+	for k, v := range svc.fields {
+		if got, ok := pod.fields[k]; !ok || got != v {
+			if !ok {
+				d.missing++
+			}
+			d.keys = append(d.keys, k)
+		}
+	}
+	slices.Sort(d.keys)
+	return d
+}
+
+type analysis struct {
+	svc          resource
+	matching     []resource
+	alternatives []difference
+	examined     int
+}
+
+func (s *snapshot) analyze(service string) (analysis, error) {
+	svc, ok := s.services[service]
+	if service == "" && len(s.services) == 1 {
+		for _, svc = range s.services {
+			ok = true
+		}
+	}
+	if !ok {
+		return analysis{}, errors.New("select one Service with --service namespace/name")
+	}
+	a := analysis{svc: svc}
+	for _, pod := range s.pods {
+		if pod.ns != svc.ns {
+			continue
+		}
+		a.examined++
+		if len(svc.fields) == 0 {
+			continue
+		}
+		if matches(svc.fields, pod.fields) {
+			a.matching = append(a.matching, pod)
+		} else {
+			a.alternatives = append(a.alternatives, compare(svc, pod))
+		}
+	}
+	return a, nil
+}
+
+// Changes opts into additional counterfactuals. A zero value keeps the
+// original one-value contract. Multi-key changes require an explicit Pod.
+type Changes struct {
+	IncludeMissing bool
+	MaxChanges     int
+}
+
+func (a analysis) choose(pod string, policy Changes) (difference, error) {
+	if len(a.svc.fields) == 0 {
+		return difference{}, errSelector
+	}
+	if len(a.matching) > 0 {
+		return difference{}, errors.New("Service already matches a supplied Pod in its namespace")
+	}
+	if policy.MaxChanges == 0 {
+		policy.MaxChanges = 1
+	}
+	if policy.MaxChanges < 1 || policy.MaxChanges > 8 || (policy.MaxChanges > 1 && pod == "") {
+		return difference{}, errors.New("use 1 to 8 changes and select --pod for multiple changes")
+	}
+	var result difference
+	for _, d := range a.alternatives {
+		if pod != "" && d.pod.id() != pod || len(d.keys) > policy.MaxChanges || d.missing > 0 && !policy.IncludeMissing {
+			continue
+		}
+		if len(result.keys) > 0 {
+			return difference{}, errors.New("multiple candidate Pods: select one with --pod namespace/name")
+		}
+		result = d
+	}
+	if len(result.keys) == 0 {
+		return difference{}, errors.New("no eligible Pod in the Service namespace under the selected change limits")
+	}
+	return result, nil
+}
+
+// Inspect returns aggregate evidence about supplied objects. Identifiers,
+// labels and any raw input stay out of the report.
+func Inspect(input io.Reader, service string) (Report, error) {
+	s, err := parse(input, true)
+	if err != nil {
+		return Report{}, err
+	}
+	a, err := s.analyze(service)
+	if err != nil {
+		return Report{}, err
+	}
+	r := Report{
+		SchemaVersion: "v1alpha1", Scope: "supplied_objects",
+		Selection:    Selection{PodsExamined: a.examined, Matched: len(a.matching)},
+		Reproduction: "not_applicable", NamedPorts: []NamedPort{},
+	}
+	r.Candidates.Groups = []Group{}
+	switch {
+	case s.objects["Service/"+a.svc.id()].Spec.Type == "ExternalName":
+		r.Selection.Status = "external_name"
+	case len(a.svc.fields) == 0:
+		r.Selection.Status = "selectorless"
+	case len(a.matching) > 0:
+		r.Selection.Status = "matched"
+	default:
+		r.Selection.Status = "zero_matches"
+		r.Candidates = s.group(a)
+		switch r.Candidates.OneValue {
+		case 0:
+			r.Reproduction = "no_candidate"
+		case 1:
+			r.Reproduction = "available"
+		default:
+			r.Reproduction = "ambiguous"
+		}
+	}
+	s.evidence(&r, a)
+	return r, nil
+}
+
+func (s *snapshot) group(a analysis) Candidates {
+	c := Candidates{Groups: []Group{}}
+	groups := map[string]*Group{}
+	owners := map[string]map[string]bool{}
+	parents := map[string]string{}
+	for _, o := range s.objects {
+		if o.Kind == "ReplicaSet" && o.Metadata.Namespace == a.svc.ns && o.Metadata.UID != "" {
+			parents[o.Metadata.UID] = controller(o)
+		}
+	}
+	for _, d := range a.alternatives {
+		n := len(d.keys)
+		switch {
+		case n > 1:
+			c.Multiple++
+		case d.missing == 1:
+			c.OneMissingKey++
+		default:
+			c.OneValue++
+		}
+		if c.Nearest == 0 || n < c.Nearest {
+			c.Nearest = n
+			c.Ties = 0
+		}
+		if n == c.Nearest {
+			c.Ties++
+		}
+		// Kubernetes label syntax excludes '=' and NUL. Include key presence
+		// so an absent value cannot collapse into an explicit empty one.
+		var b strings.Builder
+		for _, k := range d.keys {
+			v, ok := d.pod.fields[k]
+			b.WriteString(k + "=" + strconv.FormatBool(ok) + "=" + v + "\x00")
+		}
+		id := b.String()
+		if groups[id] == nil {
+			groups[id] = &Group{Missing: d.missing, Different: n - d.missing}
+			owners[id] = map[string]bool{}
+		}
+		groups[id].Pods++
+		uid := controller(s.objects["Pod/"+d.pod.id()])
+		if parent := parents[uid]; parent != "" {
+			uid = parent
+		}
+		if uid != "" {
+			owners[id][uid] = true
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(groups)) {
+		g := groups[id]
+		g.Controllers = len(owners[id])
+		c.Groups = append(c.Groups, *g)
+	}
+	slices.SortStableFunc(c.Groups, func(x, y Group) int { return (x.Missing + x.Different) - (y.Missing + y.Different) })
+	return c
+}

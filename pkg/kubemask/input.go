@@ -4,12 +4,16 @@ package kubemask
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
+	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
 	yamltoken "github.com/goccy/go-yaml/token"
+
+	"github.com/wonderg/kubemask/internal/kube"
 )
 
 const maxInput = 4 << 20
@@ -18,7 +22,7 @@ const maxLabels = 128
 
 var (
 	errInput    = errors.New("invalid or ambiguous YAML: use rendered manifests with plain string fields, unique keys and no aliases")
-	errIdentity = errors.New("Services and Pods need a valid name and explicit namespace")
+	errIdentity = errors.New("inspected resources need a valid name and explicit namespace")
 	errLabels   = errors.New("invalid Kubernetes labels or selector: quote boolean and numeric strings")
 	errSelector = errors.New("expected a Service with a nonempty selector, excluding ExternalName")
 )
@@ -32,6 +36,8 @@ func (r resource) id() string { return r.ns + "/" + r.name }
 
 type snapshot struct {
 	services, pods map[string]resource
+	objects        map[string]kube.Object // optional, inspection only
+	count          int
 }
 
 // Only accept a tree of plain YAML values. Reject explicit tags and
@@ -111,19 +117,61 @@ func readLabels(n ast.Node) (map[string]string, error) {
 	return values, nil
 }
 
-func (s *snapshot) add(n ast.Node) error {
+var versions = map[string]string{
+	"Pod": "v1", "Service": "v1", "Deployment": "apps/v1", "StatefulSet": "apps/v1",
+	"DaemonSet": "apps/v1", "ReplicaSet": "apps/v1", "EndpointSlice": "discovery.k8s.io/v1",
+}
+
+// A typed list can omit kind and apiVersion on its children. Mixed Lists
+// cannot. Never drop a trailing item or a continuation token silently.
+func (s *snapshot) add(n ast.Node, parent, inherited string) error {
 	kind, ok := stringValue(field(n, "kind"))
 	version, vok := stringValue(field(n, "apiVersion"))
+	if parent != "" && parent != "List" {
+		want := strings.TrimSuffix(parent, "List")
+		if field(n, "kind") == nil {
+			kind, ok = want, true
+		}
+		if field(n, "apiVersion") == nil {
+			version, vok = inherited, true
+		}
+		if kind != want || version != inherited {
+			return errInput
+		}
+	}
 	if !ok || !vok || kind == "" || version == "" {
 		return errInput
 	}
-	if kind == "List" || kind == "PodList" || kind == "ServiceList" {
-		return errors.New("use separate YAML documents instead of a List")
-	}
-	if kind != "Service" && kind != "Pod" {
+	if strings.HasSuffix(kind, "List") {
+		typ := strings.TrimSuffix(kind, "List")
+		if parent != "" || (kind == "List" && version != "v1") || (kind != "List" && versions[typ] != version) {
+			return errInput
+		}
+		items, ok := field(n, "items").(*ast.SequenceNode)
+		if !ok {
+			return errInput
+		}
+		if token := field(field(n, "metadata"), "continue"); token != nil {
+			if v, ok := stringValue(token); !ok || v != "" {
+				return errors.New("incomplete List: supply every page")
+			}
+		}
+		for i, item := range items.Values {
+			if err := s.add(item, kind, version); err != nil {
+				return fmt.Errorf("item %d: %w", i+1, err)
+			}
+		}
 		return nil
 	}
-	if version != "v1" {
+	s.count++
+	if s.count > maxObjects {
+		return errors.New("input exceeds 1024 objects after List expansion")
+	}
+	primary := kind == "Service" || kind == "Pod"
+	if !primary && (s.objects == nil || versions[kind] == "") {
+		return nil
+	}
+	if versions[kind] != version {
 		return errInput
 	}
 	meta := field(n, "metadata")
@@ -131,6 +179,29 @@ func (s *snapshot) add(n ast.Node) error {
 	ns, _ := stringValue(field(meta, "namespace"))
 	if !validDNSLabel(ns) || !validSubdomain(name) {
 		return errIdentity
+	}
+	if s.objects != nil {
+		var obj kube.Object
+		if err := yaml.NodeToValue(n, &obj); err != nil {
+			return errInput
+		}
+		obj.Kind = kind
+		id := kind + "/" + ns + "/" + name
+		if _, ok := s.objects[id]; ok {
+			return errors.New("duplicate resource identity in input")
+		}
+		if kind == "Deployment" || kind == "DaemonSet" || kind == "StatefulSet" {
+			meta := field(field(field(n, "spec"), "template"), "metadata")
+			labels, err := readLabels(field(meta, "labels"))
+			if err != nil {
+				return err
+			}
+			obj.Spec.Template.Metadata.Labels = labels
+		}
+		s.objects[id] = obj
+	}
+	if !primary {
+		return nil
 	}
 	r := resource{name: name, ns: ns}
 	target := s.pods
@@ -163,7 +234,8 @@ func (s *snapshot) add(n ast.Node) error {
 	return nil
 }
 
-func readSnapshot(input io.Reader) (*snapshot, error) {
+func readSnapshot(input io.Reader) (*snapshot, error) { return parse(input, false) }
+func parse(input io.Reader, inspect bool) (*snapshot, error) {
 	data, err := io.ReadAll(io.LimitReader(input, maxInput+1))
 	if err != nil {
 		return nil, errors.New("unable to read input")
@@ -172,19 +244,28 @@ func readSnapshot(input io.Reader) (*snapshot, error) {
 		return nil, errors.New("manifest exceeds 4 MiB")
 	}
 	s := &snapshot{services: map[string]resource{}, pods: map[string]resource{}}
-	file, err := parser.ParseBytes(data, 0)
-	if err != nil || len(file.Docs) > maxObjects {
+	if inspect {
+		s.objects = map[string]kube.Object{}
+	}
+	if len(data) == 0 {
 		return nil, errInput
 	}
-	for _, doc := range file.Docs {
+	file, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		return nil, errInput
+	}
+	if len(file.Docs) > maxObjects {
+		return nil, errors.New("input exceeds 1024 documents")
+	}
+	for i, doc := range file.Docs {
 		if doc.Body == nil {
 			continue
 		}
 		if err := checkNode(doc.Body, 0); err != nil {
 			return nil, err
 		}
-		if err := s.add(doc.Body); err != nil {
-			return nil, err
+		if err := s.add(doc.Body, "", ""); err != nil {
+			return nil, fmt.Errorf("document %d: %w", i+1, err)
 		}
 	}
 	return s, nil
@@ -195,68 +276,4 @@ func readSnapshot(input io.Reader) (*snapshot, error) {
 type Options struct {
 	Service string
 	Pod     string
-}
-
-type difference struct {
-	service, pod resource
-	key          string
-}
-
-func differentKey(svc, pod resource) string {
-	var different string
-	for k, v := range svc.fields {
-		actual, found := pod.fields[k]
-		if !found {
-			return ""
-		}
-		if actual != v {
-			if different != "" {
-				return ""
-			}
-			different = k
-		}
-	}
-	return different
-}
-
-func (s *snapshot) selectPair(o Options) (difference, error) {
-	svc, ok := s.services[o.Service]
-	if o.Service == "" && len(s.services) == 1 {
-		for _, svc = range s.services {
-			ok = true
-		}
-	}
-	if !ok {
-		return difference{}, errors.New("select one Service with --service namespace/name")
-	}
-	if len(svc.fields) == 0 {
-		return difference{}, errSelector
-	}
-
-	var result difference
-	count := 0
-	for id, pod := range s.pods {
-		if pod.ns != svc.ns {
-			continue
-		}
-		// Even when a specific Pod is named, any matching Pod in the
-		// namespace disproves the zero-match condition.
-		if matches(svc.fields, pod.fields) {
-			return difference{}, errors.New("Service already matches a supplied Pod in its namespace")
-		}
-		if o.Pod != "" && id != o.Pod {
-			continue
-		}
-		if k := differentKey(svc, pod); k != "" {
-			result = difference{svc, pod, k}
-			count++
-		}
-	}
-	if count == 0 {
-		return difference{}, errors.New("need a Pod in the same namespace with all selector keys and exactly one differing value")
-	}
-	if count > 1 {
-		return difference{}, errors.New("multiple candidate Pods: select one with --pod namespace/name")
-	}
-	return result, nil
 }

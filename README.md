@@ -104,9 +104,52 @@ The entire change is one label value. Your aliases will be different each run. A
 
 Read the files as separate snapshots. Both use a placeholder image for static analysis. **Do not deploy the examples.** Changing the Pod label demonstrates a match. Whether to change your real Service or workload depends on which Pods it should serve.
 
+## Inspect a Service before making an example
+
+Build this branch for the preview commands below. The stable v0.2.0 release predates inspection.
+
+```sh
+./kubemask inspect examples/input.yaml
+./kubemask inspect examples/input.yaml --output json
+kubectl --context lab -n checkout-prod get services,pods -o json \
+  | ./kubemask inspect - --service checkout-prod/payments-api
+```
+
+The example finds zero matches and one Pod with a different value. Include **all Pods in the namespace** for a comparison. Filtering by the Service selector removes the very Pods you want to compare. A file can only establish what matched among the objects it contains.
+
+The `v1alpha1` JSON report contains counts and states, without resource names, label text, endpoint addresses or owner IDs. The Go entry point is `kubemask.Inspect(reader, "namespace/service")`. Pass an empty string when the input contains one Service. A completed inspection succeeds even for `zero_matches`. Use `--fail-on-zero` in CI to print the report and then return an error for that state.
+
+| Section | How to read it |
+| --- | --- |
+| `selection` | `matched`, `zero_matches`, `selectorless` or `external_name`. A terminal or deleting Pod can match labels but does not count as active and ready. Missing readiness is unknown. |
+| `candidates` | For zero matches, distance counts absent keys and different values. Extra labels are free. Groups share the same differences and observed values. Controller counts use owner UIDs and follow supplied ReplicaSets to their controllers. Equal distance cannot establish intent. |
+| `reproduction` | Availability under the default one-value rule. Inspection never picks a winner from a tie. |
+| `templates` | Deployment, StatefulSet and DaemonSet template matches are separate from live Pods. Check desired scale before editing any labels. Unknown replicas and DaemonSets never imply scale-to-zero. |
+| `endpointSlices` | Slice counts and endpoint condition observations across address families. Distinct selected Pod UIDs are counted once. Empty slices, unready entries and absent readiness are separate states. |
+| `namedPorts` | Each zero-based Service port index with a named target reports resolution across selected Pods, including restartable init containers. Slice port counts use the Service port name, protocol and any resolved port number. Numeric targets are skipped. |
+
+Missing optional evidence in a file is `not_supplied`. Live reads distinguish `not_requested`, `unavailable` and a successful query with `no_slices`. Read the status before interpreting zero counts. These checks do not test network traffic.
+
+### Optional read-only collection
+
+```sh
+./kubemask inspect --live --context lab --service checkout-prod/payments-api \
+  --workloads --endpoints --output json
+```
+
+Only `inspect --live` invokes kubectl. Both context and namespace/name are mandatory. The default live reads need get access to that Service and list access to namespace Pods. Add `--workloads` to list Deployments, StatefulSets, DaemonSets and ReplicaSets, or `--endpoints` to list EndpointSlices filtered by Service label. A failed required read stops inspection. A failed optional group is discarded and reported as unavailable. Separate reads can span a rollout. Repeat the check if objects are changing.
+
+KubeMask limits each kubectl response to 32 MiB and the collection to two minutes. The projected objects must still fit the input limits below. See [collector privacy](SECURITY.md#live-inspection).
+
+### Additional examples with explicit change limits
+
+`ask` and `reproduce` still default to one differing value. Add `--include-missing` to allow a key that is absent. The first snapshot omits it and the control adds it. Use `--max-changes 2 --pod namespace/name` to allow up to two changes on that Pod. The upper bound is eight. Combine both flags for mixed changes. The Go equivalent is `ReproduceWith(reader, options, Changes{IncludeMissing: true, MaxChanges: 2})` in the kubemask package.
+
+Every control must match and every original difference must survive serialization. Any matching Pod in the Service namespace still blocks reproduction. The control demonstrates a comparison only. Confirm workload intent before making a real change.
+
 ## Use your own manifests
 
-Pass a single rendered multi-document YAML file or `-` for stdin. Without `--out`, `reproduce` previews both snapshots. The output directory must be new.
+Pass a rendered YAML or JSON file or `-` for stdin. Without `--out`, `reproduce` previews both snapshots. The output directory must be new.
 
 ```sh
 ./kubemask reproduce examples/input.yaml \
@@ -116,12 +159,12 @@ Pass a single rendered multi-document YAML file or `-` for stdin. Without `--out
 
 Omit the name flags when the selection is unambiguous. Names in command arguments can appear in shell history. Use `ask --masked` to keep aliases in terminal output.
 
-### Supported case
+### Default reproduction case
 
 - A core `v1` Service with a nonempty selector matches zero supplied Pods in its namespace. One candidate Pod has all required keys and exactly one differing value.
-- All Services and Pods need explicit namespaces and names. KubeMask compares the supplied Pods only, even when other kinds such as Deployments are present. It does not evaluate workload templates, readiness, endpoints or network connectivity.
-- Use rendered documents separated by `---`. Split resource lists before use. Anchors, aliases, duplicate keys and explicit YAML tags are rejected. Quote numeric and boolean-like label values.
-- Limits are 4 MiB per input, 1,024 documents and 128 entries per inspected label or selector map. KubeMask stops on ambiguous input or a failed verification.
+- All Services and Pods need explicit namespaces and names. KubeMask compares the supplied Pods only, even when other kinds such as Deployments are present. Use `inspect` for additional evidence.
+- Use rendered documents separated by `---`. A v1 List or a typed list of a supported resource also works. Nested lists, continuation tokens and conflicting item types are rejected. Anchors, aliases, duplicate keys and explicit YAML tags are rejected. Quote numeric and boolean-like label values.
+- Limits are 4 MiB per input, 1,024 documents, 1,024 objects after expanding lists and 128 entries per inspected label or selector map. KubeMask stops on ambiguous input or a failed verification.
 
 The CLI builds new objects, then reopens both serialized snapshots and checks the [selector semantics](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors). Original comments, extra resources, images, annotations, ports and environment variables are excluded from the generated YAML. The [privacy guide](SECURITY.md) explains what remains visible.
 
@@ -153,7 +196,7 @@ For the direct OpenAI, Anthropic and Gemini APIs, set the relevant credential in
 
 **What leaves your machine?** The request includes a fixed question, a fictional diagnosis and the two fictional snapshots. KubeMask keeps the mapping in memory for one invocation. It replaces recognized aliases in the response locally, once. The program displays the verified result and the model's unverified commentary separately. Models may change a name, omit it or make an incorrect inference.
 
-For unattended use, `--send --yes` skips confirmation. This is required when sending with stdin as the manifest source. Protect decoded output from shared logs. There is no arbitrary prompt field, persisted session or live cluster access.
+For unattended use, `--send --yes` skips confirmation. This is required when sending with stdin as the manifest source. Protect decoded output from shared logs. Provider requests have no arbitrary prompt field or persisted session. Live inspection cannot send a provider request.
 
 ## Use the Go library
 

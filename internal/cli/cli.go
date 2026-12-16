@@ -26,15 +26,16 @@ func New() *cobra.Command { return newCommand(environment{getenv: os.Getenv}) }
 
 func newCommand(env environment) *cobra.Command {
 	root := &cobra.Command{
-		Use: "kubemask", Short: "Share a Kubernetes selector mismatch using fictional resources",
-		SilenceUsage: true, SilenceErrors: true, Version: "0.2.0",
+		Use: "kubemask", Short: "Inspect a Service and share fictional selector examples",
+		SilenceUsage: true, SilenceErrors: true, Version: "0.3.0-rc.1",
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var opts kubemask.Options
 	var file string
 	root.PersistentFlags().StringVar(&opts.Service, "service", "", "Service as namespace/name (infer when unique)")
 	root.PersistentFlags().StringVar(&opts.Pod, "pod", "", "Pod as namespace/name (infer when unique)")
-	root.PersistentFlags().StringVarP(&file, "file", "f", "", "rendered multi-document YAML file or - for stdin")
+	root.PersistentFlags().StringVarP(&file, "file", "f", "", "rendered YAML or JSON file or - for stdin")
+	var changes kubemask.Changes
 	var outDir string
 	var name, model string
 	var send, yes, masked bool
@@ -52,15 +53,17 @@ func newCommand(env environment) *cobra.Command {
 	ask.Flags().BoolVar(&send, "send", false, "preview and confirm sending the fictional examples")
 	ask.Flags().BoolVar(&yes, "yes", false, "with --send, skip interactive confirmation")
 	ask.Flags().BoolVar(&masked, "masked", false, "leave fictional names in the answer")
+	for _, cmd := range []*cobra.Command{ask, reproduce} {
+		cmd.Flags().BoolVar(&changes.IncludeMissing, "include-missing", false, "allow absent selector keys in the mismatch")
+		cmd.Flags().IntVar(&changes.MaxChanges, "max-changes", 1, "allow up to 8 labels with an explicit --pod")
+	}
 	run := func(cmd *cobra.Command, args []string) error {
-		if len(args) == 1 {
-			if file != "" {
-				return errors.New("pass a file path or --file, not both")
-			}
-			file = args[0]
+		file, err := inputFile(file, args)
+		if err != nil {
+			return err
 		}
-		if file == "" {
-			return errors.New("provide a YAML file or - for stdin")
+		if changes.MaxChanges < 1 {
+			return errors.New("use at least one change")
 		}
 		if yes && !send {
 			return errors.New("--yes requires --send")
@@ -71,16 +74,12 @@ func newCommand(env environment) *cobra.Command {
 		if file == "-" && send && !yes {
 			return errors.New("interactive confirmation needs a manifest file, or use --send --yes with stdin")
 		}
-		input := cmd.InOrStdin()
-		if file != "-" {
-			f, err := os.Open(file)
-			if err != nil {
-				return errors.New("cannot open manifest")
-			}
-			defer f.Close()
-			input = f
+		input, close, err := openInput(file, cmd.InOrStdin())
+		if err != nil {
+			return err
 		}
-		x, err := kubemask.Reproduce(input, opts)
+		defer close()
+		x, err := kubemask.ReproduceWith(input, opts, changes)
 		if err != nil {
 			return err
 		}
@@ -129,7 +128,7 @@ func newCommand(env environment) *cobra.Command {
 	}
 	ask.RunE = run
 	reproduce.RunE = run
-	root.AddCommand(ask, reproduce)
+	root.AddCommand(ask, reproduce, inspectCommand(&file, &opts))
 	return root
 }
 
