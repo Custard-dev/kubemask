@@ -25,6 +25,10 @@ For a new diagnostic, include a failing example, a control that changes the smal
 
 See [SECURITY.md](SECURITY.md) for private reporting.
 
+## Performance
+
+Use the [benchmarks and profiling guide](https://github.com/wonderg/kubemask/tree/main/docs/performance) to compare the collector with ordinary file input. Use fictional fixtures. Keep raw profiles and test binaries outside the checkout.
+
 ## Pull request checks
 
 The `lint` job checks Go, shell scripts and GitHub Actions. CI verifies the SHA-256 digest of each linter archive before running it. See [the installer](scripts/install-ci-linters.sh) for the exact versions. On your machine, install the tools for your platform and run these commands from the repository root.

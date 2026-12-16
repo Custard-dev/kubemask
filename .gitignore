@@ -6,5 +6,6 @@
 .env
 .env.*
 *.test
+*.pprof
 coverage.*
 .DS_Store

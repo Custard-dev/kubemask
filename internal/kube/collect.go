@@ -147,16 +147,8 @@ func Collect(ctx context.Context, cluster, service string, options CollectOption
 	}
 	slices.Sort(result.Nodes)
 	result.Nodes = slices.Compact(result.Nodes)
-	data, err := json.Marshal(struct {
-		APIVersion string   `json:"apiVersion"`
-		Kind       string   `json:"kind"`
-		Items      []Object `json:"items"`
-	}{"v1", "List", objects})
-	if err != nil {
-		return Collection{}, errors.New("could not project Kubernetes objects")
-	}
-	result.Input = bytes.NewReader(data)
-	return result, nil
+	result.Input, err = Project(objects)
+	return result, err
 }
 
 // Limit data before JSON decoding, including unrelated Pod fields.

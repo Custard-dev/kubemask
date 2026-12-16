@@ -8,6 +8,10 @@
 
 - Watch the [offline chat demo](assets/chat.gif) in the README or replay it from the included VHS tape with the fictional sample.
 
+### Changed
+
+- `inspect --live` reuses the Kubernetes objects it already read. This reduces local CPU and memory use without changing requests, permissions or input limits. [Benchmarks and flame graphs](https://github.com/wonderg/kubemask/tree/main/docs/performance) · [#19](https://github.com/wonderg/kubemask/issues/19)
+
 ## [v0.6.0](https://github.com/wonderg/kubemask/releases/tag/v0.6.0) — 2026-12-16
 
 ### Added

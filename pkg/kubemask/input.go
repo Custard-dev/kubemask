@@ -97,6 +97,18 @@ func stringValue(n ast.Node) (string, bool) {
 	return s.Value, true
 }
 
+func validLabel(key, value string) bool {
+	return validLabelKey(key) && (value == "" || validLabelPart(value))
+}
+
+func validProtocol(proto string) bool {
+	return proto == "" || proto == "TCP" || proto == "UDP" || proto == "SCTP"
+}
+
+func validServiceType(typ string) bool {
+	return typ == "ClusterIP" || typ == "LoadBalancer" || typ == "NodePort" || typ == "ExternalName"
+}
+
 func readLabels(n ast.Node) (map[string]string, error) {
 	values := map[string]string{}
 	if n == nil {
@@ -112,7 +124,7 @@ func readLabels(n ast.Node) (map[string]string, error) {
 	for _, item := range m.Values {
 		key, kok := stringValue(item.Key)
 		value, vok := stringValue(item.Value)
-		if !kok || !vok || !validLabelKey(key) || (value != "" && !validLabelPart(value)) {
+		if !kok || !vok || !validLabel(key, value) {
 			return nil, errLabels
 		}
 		values[key] = value
@@ -191,9 +203,7 @@ func (s *snapshot) add(n ast.Node, parent, inherited string) error {
 		// Only allow validated enum values to enter the public report.
 		if kind == "Service" {
 			for _, p := range obj.Spec.Ports {
-				switch p.Protocol {
-				case "", "TCP", "UDP", "SCTP":
-				default:
+				if !validProtocol(p.Protocol) {
 					return errors.New("unsupported Service port protocol")
 				}
 			}
@@ -227,12 +237,12 @@ func (s *snapshot) add(n ast.Node, parent, inherited string) error {
 		spec := field(n, "spec")
 		values = field(spec, "selector")
 		if node := field(spec, "type"); node != nil {
-			switch typ, _ := stringValue(node); typ {
-			case "ClusterIP", "LoadBalancer", "NodePort":
-			case "ExternalName":
-				values = nil
-			default:
+			typ, _ := stringValue(node)
+			if !validServiceType(typ) {
 				return errInput
+			}
+			if typ == "ExternalName" {
+				values = nil
 			}
 		}
 	}
@@ -249,12 +259,24 @@ func (s *snapshot) add(n ast.Node, parent, inherited string) error {
 
 func readSnapshot(input io.Reader) (*snapshot, error) { return parse(input, false) }
 func parse(input io.Reader, inspect bool) (*snapshot, error) {
-	data, err := io.ReadAll(io.LimitReader(input, maxInput+1))
-	if err != nil {
-		return nil, errors.New("unable to read input")
+	var data []byte
+	var items []kube.Object
+	if projection, ok := input.(*kube.Projection); inspect && ok {
+		data, items = projection.Take()
+	} else {
+		var err error
+		data, err = io.ReadAll(io.LimitReader(input, maxInput+1))
+		if err != nil {
+			return nil, errors.New("unable to read input")
+		}
 	}
 	if len(data) > maxInput {
 		return nil, errors.New("manifest exceeds 4 MiB. Omit unrelated fields and keep all Pods in the Service namespace")
+	}
+	if items != nil {
+		if fast := projectedSnapshot(items); fast != nil {
+			return fast, nil
+		}
 	}
 	s := &snapshot{services: map[string]resource{}, pods: map[string]resource{}}
 	if inspect {
