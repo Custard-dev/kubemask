@@ -408,3 +408,5 @@ To allow missing labels and up to two changes, specify the Pod in `options`. Cal
 [![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Privacy and security](SECURITY.md) · [Apache 2.0](LICENSE)
+
+⭐ If KubeMask helps you keep production data private, consider giving it a star. It helps other developers discover the project.
