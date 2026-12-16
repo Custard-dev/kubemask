@@ -46,6 +46,13 @@ func newCommand(env environment) *cobra.Command {
 	reproduce.Flags().StringVarP(&outDir, "out", "o", "", "write mismatch.yaml and control.yaml into this new directory")
 	ask := &cobra.Command{
 		Use: "ask [FILE]", Short: "Explain the selector mismatch locally or via an opt-in provider",
+		Long: `By default, ask explains the selector mismatch locally in demo mode.
+
+Choose a non-demo --provider to use --compact, --usage, --model, --send
+or a nonzero --max-input-tokens. A limit of 0 disables the token budget.
+
+KubeMask previews provider requests by default. Use --send to send the
+request after confirmation. Add --yes to skip confirmation.`,
 		Args: cobra.MaximumNArgs(1),
 	}
 	ask.Flags().StringVar(&name, "provider", "demo", "demo, codex, claude, openai, anthropic, gemini or ollama")

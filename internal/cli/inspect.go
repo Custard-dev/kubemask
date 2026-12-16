@@ -27,6 +27,9 @@ func inspectCommand(file *string, opts *kubemask.Options) *cobra.Command {
 	var repeat time.Duration
 	c := &cobra.Command{Use: "inspect [FILE]", Short: "Explain Service selection with an anonymous local report", Args: cobra.MaximumNArgs(1)}
 	f := c.Flags()
+	// Shadow the inherited flag so inspect can reject it without advertising it.
+	f.StringVar(&opts.Pod, "pod", "", "")
+	f.Lookup("pod").Hidden = true
 	f.StringVarP(&format, "output", "o", "text", "text or json")
 	f.BoolVar(&fail, "fail-on-zero", false, "exit nonzero after reporting zero selector matches")
 	f.BoolVar(&live, "live", false, "read a named Service and namespace Pods using kubectl")
