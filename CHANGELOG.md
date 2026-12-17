@@ -2,10 +2,13 @@
 
 [Download a release](https://github.com/wonderg/kubemask/releases) · [Verify a download](SECURITY.md#verify-a-release)
 
-## [Unreleased](https://github.com/wonderg/kubemask/compare/v0.6.0...main)
+## [Unreleased](https://github.com/wonderg/kubemask/compare/v0.6.1...main)
+
+## [v0.6.1](https://github.com/wonderg/kubemask/releases/tag/v0.6.1) — 2026-12-17
 
 ### Added
 
+- Try runnable Go examples for `Reproduce`, `Inspect` and `Diagnose` from @Surgoz in [#76](https://github.com/wonderg/kubemask/pull/76).
 - Watch the [offline chat demo](assets/chat.gif) in the README or replay it from the included VHS tape with the fictional sample.
 
 ### Changed
@@ -15,7 +18,7 @@
 ### Fixed
 
 - `inspect --help` no longer lists the unsupported `--pod` flag. `ask --help` explains which flags require a provider other than `demo` and when a request is sent. [#42](https://github.com/wonderg/kubemask/issues/42) · [#43](https://github.com/wonderg/kubemask/issues/43)
-- `decode --help` now marks `--session` as required, and `chat --help` explains that saving a session enables later decoding. [#44](https://github.com/wonderg/kubemask/issues/44)
+- `decode --help` now marks `--session` as required, and `chat --help` explains that saving a session enables later decoding. [#44](https://github.com/wonderg/kubemask/issues/44) · Thanks to @kanalia7355 in [#77](https://github.com/wonderg/kubemask/pull/77).
 
 ## [v0.6.0](https://github.com/wonderg/kubemask/releases/tag/v0.6.0) — 2026-12-16
 

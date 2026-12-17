@@ -362,7 +362,7 @@ Use the tag for the version you installed.
 ```sh
 gh attestation verify "$(command -v kubemask)" --repo wonderg/kubemask \
   --signer-workflow wonderg/kubemask/.github/workflows/ci.yml \
-  --source-ref refs/tags/v0.6.0 --deny-self-hosted-runners
+  --source-ref refs/tags/v0.6.1 --deny-self-hosted-runners
 ```
 
 The [verification guide](SECURITY.md#verify-a-release) explains how to check the archives and what each check covers.
