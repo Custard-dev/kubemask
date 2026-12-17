@@ -7,6 +7,19 @@ KubeMask shows why a Service selects no Pods. It recreates the mismatch with fic
 
 KubeMask works offline by default. You can try it without a cluster, kubeconfig or AI account.
 
+[![Latest release](https://img.shields.io/github/v/release/wonderg/kubemask)](https://github.com/wonderg/kubemask/releases/latest)
+[![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
+[![Go version](https://img.shields.io/github/go-mod/go-version/wonderg/kubemask)](go.mod)
+[![License](https://img.shields.io/github/license/wonderg/kubemask)](LICENSE)
+
+[![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/wonderg/kubemask/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/github-code-scanning/codeql)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/wonderg/kubemask?label=OpenSSF%20Scorecard)](https://scorecard.dev/viewer/?uri=github.com/wonderg/kubemask)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18270/badge)](https://www.bestpractices.dev/projects/18270)
+
+[![Help wanted](https://img.shields.io/github/issues/wonderg/kubemask/help%20wanted?label=help%20wanted&color=008672)](https://github.com/wonderg/kubemask/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+[![Good first issues](https://img.shields.io/github/issues/wonderg/kubemask/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/wonderg/kubemask/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+
 ![](assets/chat.gif)
 
 [Install with Homebrew](#install-with-homebrew) · [Use your own manifests](#use-your-own-manifests) · [Browser chat](#copy-a-prompt-into-a-browser-chat) · [Live inspection](#optional-read-only-collection)
@@ -403,9 +416,6 @@ fmt.Println(pair.Decode(pair.Explanation()))
 To inspect a Service, call `kubemask.Inspect(reader, "namespace/service")`. If the input contains one Service, you can pass an empty string.
 
 To allow missing labels and up to two changes, specify the Pod in `options`. Call `ReproduceWith(reader, options, Changes{IncludeMissing: true, MaxChanges: 2})`.
-
-[![CI](https://github.com/wonderg/kubemask/actions/workflows/ci.yml/badge.svg)](https://github.com/wonderg/kubemask/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/wonderg/kubemask/pkg/kubemask.svg)](https://pkg.go.dev/github.com/wonderg/kubemask/pkg/kubemask)
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Privacy and security](SECURITY.md) · [Apache 2.0](LICENSE)
 
