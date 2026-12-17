@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   dependency-review:
+    name: ${{ github.event_name }} / dependency-review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -22,6 +23,7 @@ jobs:
           fail-on-severity: moderate
 
   lint:
+    name: ${{ github.event_name }} / lint
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -47,6 +49,7 @@ jobs:
         run: golangci-lint run ./...
 
   test:
+    name: ${{ github.event_name }} / test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -85,9 +88,10 @@ jobs:
           go tool cover -func="$RUNNER_TEMP/coverage.out" | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - name: Highlight changed Go blocks that tests missed
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: go run ./internal/ci coverage "$RUNNER_TEMP/coverage.out" "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+        # The base branch may have advanced since GitHub queued the PR event.
+        run: |
+          base=$(git rev-parse --verify HEAD^1)
+          go run ./internal/ci coverage "$RUNNER_TEMP/coverage.out" "$base" >> "$GITHUB_STEP_SUMMARY"
       - name: Fuzz selector inputs
         run: go test -run='^$' -fuzz='^FuzzReproduce$' -fuzztime=15s -parallel=2 ./pkg/kubemask
       - name: Check source for known vulnerabilities

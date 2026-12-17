@@ -6,6 +6,7 @@
 
 ### Added
 
+- [Review guidance](CONTRIBUTING.md#requesting-a-review) explains how to request independent review and identify the three pull request checks. [#84](https://github.com/wonderg/kubemask/issues/84) · [#85](https://github.com/wonderg/kubemask/issues/85)
 - GitHub Actions publishes the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/wonderg/kubemask) on pushes to `main` and weekly. Only the Scorecard job requests an identity token for publication.
 
 ## [v0.6.1](https://github.com/wonderg/kubemask/releases/tag/v0.6.1) — 2026-12-17

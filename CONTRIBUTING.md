@@ -31,7 +31,19 @@ See [SECURITY.md](SECURITY.md) for private reporting.
 
 Use the [benchmarks and profiling guide](https://github.com/wonderg/kubemask/tree/main/docs/performance) to compare the collector with ordinary file input. Use fictional fixtures. Keep raw profiles and test binaries outside the checkout.
 
+## Requesting a review
+
+Open a pull request against `main`. Link the issue, explain the behavior change and list the checks you ran. Use fictional examples. For sensitive reports, follow [SECURITY.md](SECURITY.md#reporting-a-problem).
+
+- **External contributors** can mark the PR ready and ask a maintainer for review in the PR thread. If a check needs approval on a first contribution, wait for a maintainer to review the diff before it runs.
+- **Maintainers** should ask another human familiar with the affected code to review their own PRs. Use GitHub's review request when available. Otherwise, ask a willing contributor in the thread. Reviewing a public diff requires no write access.
+- **Reviewers** should check the latest commit, test the affected behavior and consider privacy and compatibility. Use GitHub's *Review changes* action to approve or request changes. CI results, automated reviews and acknowledgements do not count as human approval.
+
+After changing behavior, permissions, dependencies or tests, summarize the changes and request another review. Resolve blocking feedback before merging. If no independent reviewer is available, document that limitation in the PR and leave changes to permissions or release signing pending human review. Keep the distinction between self-review and independent approval explicit.
+
 ## Pull request checks
+
+Use the checks for the PR merge commit: `pull_request / lint`, `pull_request / test` and `pull_request / dependency-review`. Checks with a `push /` prefix cover the branch commit separately. If a check is cancelled, rerun it. If a check is missing, check the Actions tab for a pending approval or merge conflict before requesting a rerun.
 
 The `lint` job checks Go, shell scripts and GitHub Actions. CI verifies the SHA-256 digest of each linter archive before running it. See [the installer](scripts/install-ci-linters.sh) for the exact versions. On your machine, install the tools for your platform and run these commands from the repository root.
 
